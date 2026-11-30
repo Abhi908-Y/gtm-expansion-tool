@@ -4,8 +4,9 @@ import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
 import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
-import { apolloOn, findDomain, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
-import { discoverStep, domainFromUrl, foundId, isKnown, knownSet } from '../vobiz/discover';
+import { apolloOn, askAssistant, findDomain, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
+import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
+import { geminiJson } from '../research/gemini';
 import { APOLLO_SEARCH, COUNTRIES, GROUPS } from '../vobiz/groups';
 import { type Crm, type Found, type Kind, type Lead, type LogEntry, type Settings, type Step, RUNNING, STAGES, DEFAULT_SETTINGS, defaultCrm, emptyLead, leadId, render, scoreDraft, skipReason, unknownTokens } from './model';
 
@@ -214,34 +215,37 @@ export async function crmAct(ws: string, action: string, b: any) {
       return syncReplies(ws, c);
 
     case 'recheck': {
-      // one country and one kind of company per request; the browser runs the whole plan and shows progress.
-      // mode "web" checks the web (slow, every company verified); mode "apollo" asks Apollo only (fast, to fill a region up to a target).
+      // One country and one kind of company per request, from one source; the browser runs the plan and shows progress.
+      //   web: the web, every company checked against its own page (slow)
+      //   apollo: Apollo's company search, then the same page check
+      //   ai: Apollo's AI assistant, then the same page check
       const region = String(b.region ?? '');
       const country = String(b.country ?? '');
       const group = String(b.group ?? '');
       const g = GROUPS.find((x) => x.id === group);
       if (!g || !(COUNTRIES[region] ?? []).includes(country)) throw new Bad('Unknown check');
-      const mode = b.mode === 'apollo' ? 'apollo' : 'web';
-      const r = mode === 'web' ? await discoverStep(c, region, country, group) : { found: [] as Found[], checked: 0, dropped: 0, known: 0 };
-      let apollo = 0;
-      if ((mode === 'apollo' || b.apollo === true) && apolloOn()) {
+      const mode = b.mode === 'apollo' || b.mode === 'ai' ? (b.mode as 'apollo' | 'ai') : 'web';
+      let r: { found: Found[]; checked: number; dropped: number; known: number };
+      if (mode === 'web') r = await discoverStep(c, region, country, group);
+      else {
         const k = knownSet(c);
-        for (const f of r.found) k.domains.add(domainFromUrl(f.website));
-        const want = Math.min(Math.max(Number(b.need) || 100, 1), 200);
-        const sea = APOLLO_SEARCH[group];
-        for (const o of await searchCompanies(country, sea.keywords, { perPage: 100, employees: sea.employees })) {
-          if (apollo >= want) break;
-          const domain = domainFromUrl(o.website);
-          if (!domain || isKnown(k, o.name, domain)) continue;
-          k.domains.add(domain);
-          r.found.push({ id: foundId(domain), region, kind: g.kind, sector: g.allowed[0], company: o.name, country: o.country || country, website: o.website, what: o.about || o.industry || undefined, foundAt: now, via: 'apollo' });
-          apollo++;
+        let cands: { company: string; country: string; website: string; about?: string }[] = [];
+        if (mode === 'apollo') {
+          const sea = APOLLO_SEARCH[group];
+          cands = (await searchCompanies(country, sea.keywords, { perPage: 100, employees: sea.employees })).map((o) => ({ company: o.name, country: o.country || country, website: o.website, about: o.about || o.industry }));
+        } else {
+          const text = await askAssistant(`List 12 companies headquartered in ${country} that are ${g.desc}. For each give the company name, its website and one line on what it does.`); // no "skip what we have" list: it made the assistant check each name and run past the time limit; qualifyAll drops known ones
+          const parsed = (await geminiJson(`From the text below, list the companies it names. Return {"companies":[{"company":"","website":"","about":""}]}. Use ONLY what the text says. "website" must be written in the text (add https:// if missing); use "" if it is not. Do not add companies.\n\nTEXT:\n${text.slice(0, 12000)}`)) as { companies?: { company?: unknown; website?: unknown; about?: unknown }[] };
+          cands = (parsed.companies ?? []).slice(0, 20).map((x) => ({ company: str(x.company, 120), country, website: /^https?:\/\//i.test(str(x.website, 200)) ? str(x.website, 200) : str(x.website, 200) ? 'https://' + str(x.website, 200) : '', about: str(x.about, 240) }));
         }
+        // the candidates are only names until a page we fetched backs them
+        const q = await qualifyAll(cands, region, group, k, mode === 'ai' ? 'apollo-ai' : 'apollo', mode === 'ai' ? 15 : 25);
+        r = { found: q.found, checked: Math.min(cands.length, mode === 'ai' ? 15 : 25), dropped: q.dropped, known: q.known };
       }
       // nothing is saved here: the browser runs several checks at once and then adds the results one request at a time
       const have = new Set((c.found ?? []).map((f) => f.id));
       const fresh: Found[] = r.found.filter((f) => !have.has(f.id) && !(c.dismissed ?? []).includes(f.id));
-      return { ok: true, found: fresh, checked: r.checked, dropped: r.dropped, known: r.known, apollo };
+      return { ok: true, found: fresh, checked: r.checked, dropped: r.dropped, known: r.known };
     }
 
     case 'apolloContacts': {

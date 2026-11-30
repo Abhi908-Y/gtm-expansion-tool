@@ -21,18 +21,12 @@ const STEPS: { id: string; n?: number; label: string; sub?: boolean }[] = [
   { id: 'outreach', n: 7, label: 'Outreach and research calls' },
   { id: 'playbook', n: 8, label: '90-day playbook' },
 ];
-const REFERENCE = [
-  { id: 'inputs', ico: '✎', label: 'Expert inputs' },
-  { id: 'assumptions', ico: '∴', label: 'Assumptions' },
-  { id: 'questions', ico: '?', label: 'Clarification questions' },
-  { id: 'checklist', ico: '✓', label: 'Checklist and progress' },
-];
 const WIDE = new Set(['customers']);
 
 export default function HubShell({ nodes, checklist }: { nodes: Record<string, ReactNode>; checklist: Checklist }) {
   const [tab, setTab] = useState('customers');
   const [open, setOpen] = useState(false);
-  const ids = useMemo(() => new Set([...STEPS.map((s) => s.id), ...REFERENCE.map((r) => r.id)]), []);
+  const ids = useMemo(() => new Set(STEPS.map((s) => s.id)), []);
 
   useEffect(() => {
     const read = () => {
@@ -53,7 +47,7 @@ export default function HubShell({ nodes, checklist }: { nodes: Record<string, R
     else window.location.hash = id;
   };
 
-  const { ITEMS, STEP_NAMES } = checklist;
+  const { ITEMS } = checklist;
   const stepStatus = (key: string) => {
     const list = ITEMS.filter((i) => i[0] === key);
     if (!list.length) return 'todo';
@@ -94,12 +88,6 @@ export default function HubShell({ nodes, checklist }: { nodes: Record<string, R
             </li>
           ))}
         </ul>
-        <div className="hbs-grp">Reference</div>
-        <ul className="hbs-nav">
-          {REFERENCE.map((r) => (
-            <li key={r.id}><button className="hbs-link" aria-current={tab === r.id ? 'page' : undefined} onClick={() => go(r.id)}><span className="hbs-ico" aria-hidden="true">{r.ico}</span>{r.label}</button></li>
-          ))}
-        </ul>
         <div className="hbs-foot">
           <Link href="/p/vobiz">Open the tool’s full research →</Link>
           <Link href="/">← Plan for another company</Link>
@@ -114,36 +102,11 @@ export default function HubShell({ nodes, checklist }: { nodes: Record<string, R
               <>
                 {id !== 'customers' && (
                   <div className="hb-content" style={{ marginBottom: 6 }}>
-                    <p className="hb-kicker">{(() => { const s = STEPS.find((x) => x.id === id); return s ? (s.sub ? 'Step 3 · Market research' : `Step ${s.n}`) : 'Reference'; })()}</p>
-                    <h1>{STEPS.find((x) => x.id === id)?.label ?? REFERENCE.find((x) => x.id === id)?.label}</h1>
+                    <p className="hb-kicker">{(() => { const s = STEPS.find((x) => x.id === id); return s ? (s.sub ? 'Step 3 · Market research' : `Step ${s.n}`) : ''; })()}</p>
+                    <h1>{STEPS.find((x) => x.id === id)?.label}</h1>
                   </div>
                 )}
                 {nodes[id]}
-                {id === 'checklist' && (
-                  <div className="hb-content">
-                    <div className="hb-meter-line" style={{ margin: '10px 0 22px' }}>
-                      <p><strong>{pct}%</strong> · {summary}</p>
-                    </div>
-                    {Object.keys(STEP_NAMES).map((key) => {
-                      const list = ITEMS.filter((i) => i[0] === key);
-                      if (!list.length) return null;
-                      return (
-                        <div className="hb-check-group" key={key}>
-                          <h3><span>{STEP_NAMES[key]}</span><span className="hb-count">{list.filter((i) => i[2] === 'done').length} of {list.length} done</span></h3>
-                          <ul className="hb-check-list">
-                            {list.map(([, text, s, note], k) => (
-                              <li key={k}>
-                                <span className={`hb-tick ${s === 'todo' ? '' : `hb-${s}`}`} aria-hidden="true">{s === 'done' ? '✓' : ''}</span>
-                                <span>{text}{note && <span className="hb-item-note">{note}</span>}</span>
-                                <span className={`hb-status hb-${s}`}>{LABEL[s]}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </>
             )}
           </section>

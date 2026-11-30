@@ -56,3 +56,36 @@ export async function findDomain(name: string): Promise<string> {
   const hit = ((d.organizations ?? d.accounts ?? []) as any[]).find((o) => o?.name && (o.primary_domain || o.website_url) && (norm(o.name) === want || (want.length >= 5 && (norm(o.name).startsWith(want) || want.startsWith(norm(o.name))))));
   return hit ? String(hit.primary_domain || String(hit.website_url).replace(/^https?:\/\/(www\.)?/, '').split('/')[0]) : '';
 }
+
+async function postJson(path: string, body: object): Promise<any> {
+  if (!apolloOn()) throw new Bad('Apollo is not connected on this site yet. Add APOLLO_API_KEY.', 503);
+  const res = await fetch(`${BASE}/${path}`, { method: 'POST', headers: { 'x-api-key': process.env.APOLLO_API_KEY!, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  if (res.status === 401 || res.status === 403) throw new Bad('Apollo did not accept the key. Check that APOLLO_API_KEY is a master key.', 502);
+  if (res.status === 429) throw new Bad('Apollo says too many requests. Wait a minute and try again.', 429);
+  const d = (await res.json().catch(() => ({}))) as any;
+  if (!res.ok) throw new Bad(`Apollo returned an error (${res.status}).`, 502);
+  return d;
+}
+
+/**
+ * Asks Apollo's own AI assistant a question and waits for its written answer.
+ * The assistant acts with the account's permissions and a key cannot be limited to searching, so the instruction says search only.
+ */
+export async function askAssistant(question: string, maxMs = 220000): Promise<string> {
+  const started = Date.now();
+  const instruction = `Search only. Do not enrich, enroll, email, save, add, label or change any data, and do not use credits for anything but searching. ${question}`;
+  let d = await postJson('agents/task', { instruction });
+  const id = d.task_id as string;
+  const said: string[] = [];
+  let cursor: unknown = undefined;
+  for (;;) {
+    for (const m of (d.messages ?? []) as { role?: string; content?: unknown }[]) if (m.role === 'assistant' && typeof m.content === 'string') said.push(m.content);
+    if (d.cursor !== undefined) cursor = d.cursor;
+    if (d.next_action && d.next_action !== 'poll_again') break;
+    if (Date.now() - started > maxMs) throw new Bad('Apollo\u2019s assistant took too long. Try again.', 504);
+    await new Promise((ok) => setTimeout(ok, Math.min(Number(d.poll_after_ms) || 8000, 8000)));
+    d = await postJson('agents/poll_task', { task_id: id, ...(cursor !== undefined ? { cursor } : {}) });
+  }
+  // the progress lines are short; the findings are the long messages
+  return said.filter((t) => t.length > 150).join('\n\n');
+}

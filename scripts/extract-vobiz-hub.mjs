@@ -72,7 +72,7 @@ writeFileSync(`${out}/sections.json`, JSON.stringify({ meta, html: Object.fromEn
 
 // Plain text of the research, for the assistant. Table rows become " | " lines.
 const plain = (h) => decode(h.replace(/<\/tr>/g, '\n').replace(/<\/t[dh]>/g, ' | ').replace(/<li[^>]*>/g, '\n- ').replace(/<\/(p|h\d|div|ul|ol)>|<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+/g, ' ').replace(/ \| \n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-const KNOW = ['about', 'product', 'market', 'middle-east', 'europe', 'southeast-asia', 'target-markets', 'competitors', 'customers', 'partners', 'channels', 'outreach', 'playbook', 'inputs', 'assumptions', 'questions'];
+const KNOW = ['about', 'product', 'market', 'middle-east', 'europe', 'southeast-asia', 'target-markets', 'competitors', 'customers', 'partners', 'channels', 'outreach', 'playbook'];
 writeFileSync(`${out}/knowledge.json`, JSON.stringify({ sections: Object.fromEntries(KNOW.map((k) => [k, plain(derived[k] ?? full[k])])) }));
 
 // ---------- checklist ----------

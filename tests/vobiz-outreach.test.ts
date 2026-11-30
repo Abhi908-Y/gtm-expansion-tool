@@ -14,6 +14,19 @@ vi.mock('../src/google', async (orig) => ({
   getThread: async (_: string, id: string) => threads[id] ?? [],
 }));
 
+vi.mock('../src/vobiz/discover', async (orig) => {
+  const m = await orig<typeof import('../src/vobiz/discover')>();
+  return {
+    ...m,
+    // stands in for the page check: keeps whatever is not already known
+    qualifyAll: async (list: any[], region: string, _g: string, k: any, via: string) => {
+      const found = list.filter((c) => !m.isKnown(k, c.company, m.domainFromUrl(c.website))).map((c) => ({ id: 'f' + c.company.toLowerCase().replace(/[^a-z]/g, ''), region, kind: 'partner', sector: 'Voice AI agent builder', company: c.company, country: c.country, website: c.website, foundAt: 'x', via }));
+      return { found, known: list.length - found.length, dropped: 0 };
+    },
+  };
+});
+vi.mock('../src/research/gemini', async (orig) => ({ ...(await orig<typeof import('../src/research/gemini')>()), geminiJson: async () => ({ companies: [{ company: 'Verbex.ai', website: 'verbex.ai', about: 'Voice AI platform' }, { company: 'WIZ.AI', website: 'wiz.ai' }] }) }));
+
 import { crmAct } from '../src/crm/actions';
 import { type Crm, connectedLevel, defaultCrm, emptyLead, levelDate, levelOf, scoreDraft, stageTab } from '../src/crm/model';
 import { trackerFile, TRACKER_HEAD } from '../src/components/vobiz/tracker';
@@ -209,10 +222,20 @@ describe('Apollo in bulk', () => {
   });
   it('fills a region from Apollo with companies that are not on the list yet, then stores them', async () => {
     stub(() => ({ organizations: [{ name: 'WIZ.AI', website_url: 'http://www.wiz.ai' }, { name: 'Fresh Voice Ltd', website_url: 'https://freshvoice.example', short_description: 'Voice bots' }] }));
-    const r = await act('recheck', { region: 'Southeast Asia', country: 'Singapore', group: 'voice-ai', mode: 'apollo', need: 10 });
+    process.env.APOLLO_API_KEY = 'k';
+    const r = await act('recheck', { region: 'Southeast Asia', country: 'Singapore', group: 'voice-ai', mode: 'apollo' });
     expect(r.found.map((f: any) => f.company)).toEqual(['Fresh Voice Ltd']); // WIZ.AI is already known
     expect(r.found[0]).toMatchObject({ via: 'apollo', kind: 'partner', region: 'Southeast Asia' });
     expect((await act('foundAdd', { region: 'Southeast Asia', found: r.found })).added).toBe(1);
+  });
+  it('asks Apollo’s assistant, reads its answer, and keeps only companies that are not on the list', async () => {
+    process.env.APOLLO_API_KEY = 'k';
+    stub((u) => (u.includes('agents/task') ? { task_id: 't1', next_action: 'poll_again', poll_after_ms: 1, messages: [{ role: 'assistant', content: 'Searching…' }] } : { task_id: 't1', next_action: 'inspect_and_decide', cursor: 3, messages: [{ role: 'assistant', content: 'Here are the companies I found. '.repeat(10) }] }));
+    const r = await act('recheck', { region: 'Southeast Asia', country: 'Singapore', group: 'voice-ai', mode: 'ai' });
+    expect(r.found.map((f: any) => f.company)).toEqual(['Verbex.ai']); // WIZ.AI is already known
+    expect(r.found[0].via).toBe('apollo-ai');
+    expect(calls.some((u) => u.includes('agents/poll_task'))).toBe(true);
+    expect(calls.find((u) => u.includes('agents/task'))).toBeTruthy();
   });
   it('refuses to run without the key', async () => {
     delete process.env.APOLLO_API_KEY;

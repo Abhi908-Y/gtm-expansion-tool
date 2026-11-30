@@ -27,7 +27,9 @@ const Page = ({ id, children }: { id: string; children?: React.ReactNode }) => (
 );
 
 export default function VobizHub() {
-  const nodes: Record<string, React.ReactNode> = Object.fromEntries(Object.keys(html).map((id) => [id, <Page key={id} id={id} />]));
+  // internal notes (expert inputs, assumptions, open questions, checklist) stay in the team's own document, not on the site
+  const SHOWN = ['product', 'competitors', 'market', 'middle-east', 'europe', 'southeast-asia', 'target-markets', 'partners', 'channels', 'outreach', 'playbook'];
+  const nodes: Record<string, React.ReactNode> = Object.fromEntries(SHOWN.map((id) => [id, <Page key={id} id={id} />]));
   nodes['middle-east'] = <Page id="middle-east"><RegionPanel st={st} region="Middle East" /></Page>;
   nodes['europe'] = <Page id="europe"><RegionPanel st={st} region="Europe" /></Page>;
   nodes['southeast-asia'] = <Page id="southeast-asia"><RegionPanel st={st} region="Southeast Asia" /></Page>;

@@ -124,3 +124,62 @@ export async function discoverStep(crm: Crm, region: string, country: string, gr
 /** The id a found account gets: the same company found twice, on the web and in Apollo, is one account. */
 export const foundId = (domain: string) => 'f' + key(domain);
 export const domainFromUrl = domainOf;
+
+export type Lead3 = { company: string; country: string; website: string; about?: string };
+
+/** The page text is searched for one sentence that supports the claim; the code checks it really is on the page. */
+async function pageQuote(pageText: string, claim: string): Promise<string> {
+  try {
+    const out = (await geminiJson(`Below is the text of a web page. If it clearly supports this claim: "${claim}", copy ONE sentence from it exactly, word for word (max 300 characters), as {"quote":"..."}. If it does not support the claim, return {"quote":null}.\n\nPAGE TEXT:\n${pageText.slice(0, 14000)}`)) as { quote?: unknown };
+    return str(out.quote);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * A company that came from Apollo (a search or its assistant) is kept only on the same terms as one found on the web:
+ * its website opens, its name is on it, and a sentence copied from that page shows it is the kind of company we want.
+ */
+export async function qualify(c: Lead3, region: string, groupId: string, k: ReturnType<typeof knownSet>, taken: Set<string>, via: 'apollo' | 'apollo-ai'): Promise<{ found?: Found; why?: string }> {
+  const g = GROUPS.find((x) => x.id === groupId);
+  const site = httpUrl(c.website);
+  const domain = site ? cleanDomain(site) : null;
+  if (!g || !c.company || !site || !domain) return { why: 'no usable website' };
+  if (isKnown(k, c.company, domain) || taken.has(domain)) return { why: 'already known' };
+  const home = await fetchPage(site);
+  if (!home.ok) return { why: `website not fetchable (${home.code})` };
+  const blob = text(`${home.page.title ?? ''} ${home.page.text}`).replace(/ /g, '') + domain.replace(/[^a-z0-9]/g, '');
+  const first = text(c.company).split(' ')[0];
+  if (!blob.includes(text(c.company.replace(/\(.*?\)/g, ' ').replace(SUFFIX, ' ')).replace(/ /g, '')) && !(first.length >= 4 && blob.includes(first))) return { why: 'company name not on its home page' };
+  const claim = g.kind === 'partner' ? 'provides voice AI agents, AI voice platforms, contact-centre software, dialers or call-centre/BPO services, or builds such voice/CX solutions for clients' : `is a company in this field: ${g.desc}, serving customers at scale`;
+  const quote = await pageQuote(home.page.full || home.page.text, claim);
+  const hay = text(home.page.text) + ' | ' + text(home.page.full);
+  if (text(quote).split(' ').length < 5 || !hay.includes(text(quote))) return { why: 'the page does not show it fits' };
+  taken.add(domain);
+  return { found: { id: 'f' + key(domain), region, kind: g.kind, sector: g.allowed[0], company: c.company, country: c.country, website: home.page.url, what: c.about || undefined, sourceUrl: home.page.url, quote: quote.replace(/\s+/g, ' ').slice(0, 400), foundAt: new Date().toISOString(), via } };
+}
+
+/** Qualify many candidates, a few at a time. */
+export async function qualifyAll(list: Lead3[], region: string, groupId: string, k: ReturnType<typeof knownSet>, via: 'apollo' | 'apollo-ai', max: number): Promise<{ found: Found[]; known: number; dropped: number }> {
+  const taken = new Set<string>();
+  const found: Found[] = [];
+  let known = 0;
+  let dropped = 0;
+  const queue = list.slice(0, max);
+  await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        try {
+          const r = await qualify(c, region, groupId, k, taken, via);
+          if (r.found) found.push(r.found);
+          else if (r.why === 'already known') known++;
+          else dropped++;
+        } catch {
+          dropped++;
+        }
+      }
+    }),
+  );
+  return { found, known, dropped };
+}
