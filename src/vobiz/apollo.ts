@@ -7,7 +7,7 @@ const BASE = 'https://api.apollo.io/api/v1';
 export const apolloOn = () => !!process.env.APOLLO_API_KEY;
 
 export const TITLES: Record<'partner' | 'enterprise', string[]> = {
-  partner: ['CEO', 'Founder', 'Co-founder', 'CTO', 'Chief Technology Officer', 'Head of Product', 'VP Product', 'Head of Partnerships', 'Director of Engineering'],
+  partner: ['CEO', 'Chief Executive Officer', 'Founder', 'Co-founder', 'CTO', 'Chief Technology Officer', 'COO', 'Chief Operating Officer', 'Managing Director', 'Head of Product', 'VP Product', 'Head of Partnerships', 'Director of Engineering'],
   enterprise: ['Chief Operating Officer', 'Head of Operations', 'VP Operations', 'Head of Customer Experience', 'Head of Customer Service', 'Head of Collections', 'Head of Digital', 'CTO'],
 };
 
