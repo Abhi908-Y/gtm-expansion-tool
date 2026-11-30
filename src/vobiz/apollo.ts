@@ -1,0 +1,49 @@
+// Apollo.io: find companies and the right people at them. Searching companies costs 1 credit a page and searching people costs none;
+// getting a person's email costs credits, so it only happens when the user presses the button for that person.
+// Written from Apollo's public API docs; needs APOLLO_API_KEY in the environment (a master key).
+import { Bad } from '../errors';
+
+const BASE = 'https://api.apollo.io/api/v1';
+export const apolloOn = () => !!process.env.APOLLO_API_KEY;
+
+export const TITLES: Record<'partner' | 'enterprise', string[]> = {
+  partner: ['CEO', 'Founder', 'Co-founder', 'CTO', 'Chief Technology Officer', 'Head of Product', 'VP Product', 'Head of Partnerships', 'Director of Engineering'],
+  enterprise: ['Chief Operating Officer', 'Head of Operations', 'VP Operations', 'Head of Customer Experience', 'Head of Customer Service', 'Head of Collections', 'Head of Digital', 'CTO'],
+};
+
+async function post(path: string, params: Record<string, string | number | string[]>): Promise<any> {
+  if (!apolloOn()) throw new Bad('Apollo is not connected on this site yet. Add APOLLO_API_KEY.', 503);
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) for (const x of Array.isArray(v) ? v : [v]) q.append(Array.isArray(v) ? `${k}[]` : k, String(x));
+  const res = await fetch(`${BASE}/${path}?${q}`, { method: 'POST', headers: { 'x-api-key': process.env.APOLLO_API_KEY!, 'content-type': 'application/json', accept: 'application/json' }, body: '{}', signal: AbortSignal.timeout(30000) });
+  if (res.status === 401 || res.status === 403) throw new Bad('Apollo did not accept the key. Check that APOLLO_API_KEY is a master key.', 502);
+  if (res.status === 429) throw new Bad('Apollo says too many requests. Wait a minute and try again.', 429);
+  const d = (await res.json().catch(() => ({}))) as any;
+  if (!res.ok) throw new Bad(`Apollo returned an error (${res.status}).`, 502);
+  return d;
+}
+
+export type ApolloOrg = { name: string; website: string; country: string; industry: string; about: string };
+/** Companies in a country matching keywords. One credit a page of up to 100. */
+export async function searchCompanies(country: string, keywords: string[], perPage = 25): Promise<ApolloOrg[]> {
+  const d = await post('mixed_companies/search', { organization_locations: [country], q_organization_keyword_tags: keywords, per_page: perPage, page: 1 });
+  return ((d.organizations ?? d.accounts ?? []) as any[])
+    .filter((o) => o?.name && (o.website_url || o.primary_domain))
+    .map((o) => ({ name: String(o.name), website: String(o.website_url || `https://${o.primary_domain}`), country: String(o.country ?? country), industry: String(o.industry ?? ''), about: String(o.short_description ?? '').slice(0, 240) }));
+}
+
+export type ApolloPerson = { id: string; firstName: string; title: string; hasEmail: boolean };
+/** People at a company with the titles we sell to. Free: it returns names and titles, not emails. */
+export async function searchPeople(domain: string, kind: 'partner' | 'enterprise'): Promise<ApolloPerson[]> {
+  const d = await post('mixed_people/api_search', { q_organization_domains_list: [domain], person_titles: TITLES[kind], per_page: 6, page: 1 });
+  return ((d.people ?? []) as any[]).filter((p) => p?.id && p.first_name).map((p) => ({ id: String(p.id), firstName: String(p.first_name), title: String(p.title ?? ''), hasEmail: p.has_email !== false }));
+}
+
+export type Revealed = { name: string; title: string; email: string; emailStatus: string; linkedin: string; company: string; country: string };
+/** Full details for one person, including the email. Uses Apollo credits. */
+export async function reveal(id: string): Promise<Revealed> {
+  const d = await post('people/match', { id });
+  const p = d.person;
+  if (!p?.first_name) throw new Bad('Apollo found no details for that person.', 404);
+  return { name: [p.first_name, p.last_name].filter(Boolean).join(' '), title: String(p.title ?? ''), email: String(p.email ?? ''), emailStatus: p.email_status === 'verified' ? 'Verified' : p.email ? 'Unverified' : 'Unavailable', linkedin: String(p.linkedin_url ?? ''), company: String(p.organization?.name ?? ''), country: String(p.country ?? p.organization?.country ?? '') };
+}

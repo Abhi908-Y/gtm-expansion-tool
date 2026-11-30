@@ -69,6 +69,10 @@ export default function CrmSetup({ crm, gmail, reload, flag }: { crm: Crm; gmail
         </div>
         <div className="field"><label htmlFor="sig">Sign-off, added to every email</label><Dictate multiline rows={4} id="sig" value={s.signature} onChange={(v) => setS({ ...s, signature: v })} /></div>
         <div className="field"><label htmlFor="wa">WhatsApp opening message</label><Dictate multiline rows={3} id="wa" value={s.whatsapp} onChange={(v) => setS({ ...s, whatsapp: v })} /></div>
+        <label className="row small" style={{ gap: 8, alignItems: 'flex-start', marginBottom: 12 }}>
+          <input type="checkbox" checked={s.approved === true} onChange={(e) => setS({ ...s, approved: e.target.checked })} />
+          <span>Vobiz has approved the wording that names customers, quotes the calls-a-day figure or offers the whitepaper. Emails are locked until you tick this.</span>
+        </label>
         <button className="btn primary" disabled={!!busy} onClick={() => run('s', () => crmApi('settings', s), 'Settings saved.')}>Save settings</button>
       </section>
 

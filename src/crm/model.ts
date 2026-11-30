@@ -43,26 +43,62 @@ export type Lead = {
   done: Record<string, Done>;
   notes?: string;
   followUp?: string;
+  signal?: string; // why this company fits, from the research (used for the opening line)
+  reply?: { at: string; snippet: string }; // read from the Gmail thread
+  bounced?: boolean;
+  drafts?: Record<string, { subject: string; body: string }>; // the user's edits to a step's email for this person
   log: LogEntry[];
   addedAt: string;
 };
 
-export type Step = { id: string; day: number; channel: 'linkedin' | 'email'; title: string; subject?: string; body: string };
-export type Settings = { senderName: string; cc: string; signature: string; whatsapp: string };
-export type Crm = { v: 1; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings };
+export type Step = { id: string; day: number; channel: 'linkedin' | 'email'; title: string; subject?: string; body: string; level?: 1 | 2 | 3 };
+export type Settings = { senderName: string; cc: string; signature: string; whatsapp: string; approved?: boolean };
+/** An account the recheck found on the web or in Apollo. It shows in the table with a "New" tag until you dismiss it. */
+export type Found = { id: string; region: string; kind: Kind; sector: string; company: string; country: string; website: string; what?: string; signal?: string; sourceUrl?: string; quote?: string; foundAt: string; via: 'web' | 'apollo'; seen?: boolean };
+export type Crm = { v: 1; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings; found?: Found[]; dismissed?: string[]; lastCheck?: Record<string, string> };
+
+/** Level 1 is the first touch (LinkedIn note, LinkedIn message, first email), level 2 the follow-up, level 3 the last offer. */
+export const levelOf = (s: Step): 1 | 2 | 3 => s.level ?? (['li-connect', 'li-message', 'email-1'].includes(s.id) ? 1 : s.id === 'email-2' ? 2 : s.id === 'email-3' ? 3 : s.day <= 3 ? 1 : s.day <= 5 ? 2 : 3);
+/** The highest level with a step done for this person: 0 means not connected yet. */
+export function connectedLevel(l: Lead, seqs: Record<Kind, Step[]>): 0 | 1 | 2 | 3 {
+  let top = 0;
+  for (const s of seqs[l.kind]) if (l.done[s.id]) top = Math.max(top, levelOf(s));
+  return top as 0 | 1 | 2 | 3;
+}
+/** The earliest date a step of this level was done (YYYY-MM-DD), or '' when none was. */
+export function levelDate(l: Lead, seqs: Record<Kind, Step[]>, level: 1 | 2 | 3): string {
+  return seqs[l.kind].filter((s) => levelOf(s) === level && l.done[s.id]).map((s) => l.done[s.id].at.slice(0, 10)).sort()[0] ?? '';
+}
+export const STAGE_TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'new', label: 'Not connected' },
+  { id: 'l1', label: 'Level 1 connected' },
+  { id: 'l2', label: 'Level 2 connected' },
+  { id: 'l3', label: 'Level 3 connected' },
+  { id: 'replied', label: 'Replied' },
+  { id: 'meeting', label: 'Meeting set' },
+] as const;
+export type StageTab = (typeof STAGE_TABS)[number]['id'];
+export function stageTab(l: Lead | undefined, seqs: Record<Kind, Step[]>): Exclude<StageTab, 'all'> {
+  if (!l) return 'new';
+  if (['meeting', 'pilot', 'won'].includes(l.stage)) return 'meeting';
+  if (l.stage === 'replied') return 'replied';
+  const n = connectedLevel(l, seqs);
+  return n === 0 ? 'new' : n === 1 ? 'l1' : n === 2 ? 'l2' : 'l3';
+}
 
 // ---------- default copy: the Southeast Asia sequence drafted in the project artifact, with the region as a field ----------
 const PARTNER: Step[] = [
   { id: 'li-connect', day: 1, channel: 'linkedin', title: 'LinkedIn connection note', body: 'Hi {First Name}, I’m working with Vobiz, the telephony layer behind voice AI teams like Sarvam and Bolna in India, on its {Region} expansion. Would love to connect and learn how {Company} handles calling for its voice agents.' },
   { id: 'li-message', day: 2, channel: 'linkedin', title: 'LinkedIn message', body: 'Thanks for connecting, {First Name}. As voice AI volumes grow, latency, failed connections and spam-flagged numbers often hold back results even when the agent performs well. Would you be open to a 20-minute chat this week or next on how {Company} handles this today?' },
-  { id: 'email-1', day: 3, channel: 'email', title: 'Email', subject: '{First Name} and Vobiz: better voice AI outcomes', body: 'Hi {First Name},\n\nI’m working with Vobiz on its {Region} expansion. Vobiz is AI-native telephony (local numbers, SIP trunks and voice APIs) built for voice agents, and powers 12–15 million calls a day for teams like Sarvam and Bolna in India. Teams scaling voice AI tell us latency, failed connections and spam flags cap results even when the agent works well; Vobiz is built to fix exactly that.\n\nWould you have 20 minutes in the next two weeks to see whether it fits {Company}’s voice stack?' },
+  { id: 'email-1', day: 3, channel: 'email', title: 'Email', subject: '{First Name} and Vobiz: better voice AI outcomes', body: 'Hi {First Name},\n\n{Opening}I’m working with Vobiz on its {Region} expansion. Vobiz is AI-native telephony (local numbers, SIP trunks and voice APIs) built for voice agents, and powers 12–15 million calls a day for teams like Sarvam and Bolna in India. Teams scaling voice AI tell us latency, failed connections and spam flags cap results even when the agent works well; Vobiz is built to fix exactly that.\n\nWould you have 20 minutes in the next two weeks to see whether it fits {Company}’s voice stack?' },
   { id: 'email-2', day: 5, channel: 'email', title: 'Email follow-up', subject: 'Re: {First Name} and Vobiz: better voice AI outcomes', body: 'Hi {First Name},\n\nJust bringing this back up. Happy to keep it short: 20 minutes on your current telephony setup and where Vobiz could help. Does Tuesday or Wednesday work?' },
   { id: 'email-3', day: 7, channel: 'email', title: 'Email: whitepaper offer', subject: 'A short whitepaper for {Company}', body: 'Hi {First Name},\n\nCan I share a short whitepaper on how Sarvam, Bolna, Ringg and Vaani Research improved voice AI results using Vobiz’s telephony, and how it could apply to {Company}? Let me know and I’ll send it over.' },
 ];
 const ENTERPRISE: Step[] = [
   { id: 'li-connect', day: 1, channel: 'linkedin', title: 'LinkedIn connection note', body: 'Hi {First Name}, I’m working with Vobiz, the telephony layer behind voice AI teams like Sarvam and Bolna in India, on its {Region} expansion. Would love to connect and learn how {Company} handles customer calls today.' },
   { id: 'li-message', day: 2, channel: 'linkedin', title: 'LinkedIn message', body: 'Thanks for connecting, {First Name}. As call volumes grow, latency, failed connections and spam-flagged numbers often hold back results even when the team performs well. Would you be open to a 20-minute chat this week or next on how {Company} handles this today?' },
-  { id: 'email-1', day: 3, channel: 'email', title: 'Email', subject: '{First Name} and Vobiz: better call outcomes', body: 'Hi {First Name},\n\nI’m working with Vobiz on its {Region} expansion. Vobiz is AI-native telephony (local numbers, SIP trunks and voice APIs) that powers 12–15 million calls a day for teams like Sarvam and Bolna in India. Teams that call at scale tell us latency, failed connections and spam flags cap results; Vobiz is built to fix exactly that.\n\nWould you have 20 minutes in the next two weeks to see whether it fits how {Company} handles customer calls?' },
+  { id: 'email-1', day: 3, channel: 'email', title: 'Email', subject: '{First Name} and Vobiz: better call outcomes', body: 'Hi {First Name},\n\n{Opening}I’m working with Vobiz on its {Region} expansion. Vobiz is AI-native telephony (local numbers, SIP trunks and voice APIs) that powers 12–15 million calls a day for teams like Sarvam and Bolna in India. Teams that call at scale tell us latency, failed connections and spam flags cap results; Vobiz is built to fix exactly that.\n\nWould you have 20 minutes in the next two weeks to see whether it fits how {Company} handles customer calls?' },
   { id: 'email-2', day: 5, channel: 'email', title: 'Email follow-up', subject: 'Re: {First Name} and Vobiz: better call outcomes', body: 'Hi {First Name},\n\nJust bringing this back up. Happy to keep it short: 20 minutes on your current telephony setup and where Vobiz could help. Does Tuesday or Wednesday work?' },
   { id: 'email-3', day: 7, channel: 'email', title: 'Email: whitepaper offer', subject: 'A short whitepaper for {Company}', body: 'Hi {First Name},\n\nCan I share a short whitepaper on how Sarvam, Bolna, Ringg and Vaani Research improved results using Vobiz’s telephony, and how it could apply to {Company}? Let me know and I’ll send it over.' },
 ];
@@ -103,18 +139,22 @@ const TOKENS: Record<string, (l: Lead, s: Settings) => string> = {
   region: (l) => l.region,
   title: (l) => l.title ?? '',
   sendername: (_, s) => s.senderName,
+  // optional: a first line from the research, or nothing
+  opening: (l) => (l.signal ? `I was reading about ${l.company}: ${l.signal.replace(/[.\s]+$/, '')}. ` : ''),
 };
+const OPTIONAL = new Set(['opening']);
 /** Fill {First Name}, {Company}, {Region} and the like. Anything that has no value is reported, never sent as a blank. */
 export function render(text: string, lead: Lead, settings: Settings): { text: string; missing: string[] } {
   const missing: string[] = [];
   const out = text.replace(/\{([A-Za-z _]+)\}/g, (all, raw: string) => {
     const f = TOKENS[raw.toLowerCase().replace(/[ _]/g, '')];
     if (!f) return all;
-    const v = f(lead, settings).trim();
-    if (!v) missing.push(raw);
-    return v || all;
+    const key = raw.toLowerCase().replace(/[ _]/g, '');
+    const v = key === 'opening' ? f(lead, settings) : f(lead, settings).trim();
+    if (!v && !OPTIONAL.has(key)) missing.push(raw);
+    return v || (OPTIONAL.has(key) ? '' : all);
   });
-  return { text: out, missing: [...new Set(missing)] };
+  return { text: out.replace(/\n{3,}/g, '\n\n'), missing: [...new Set(missing)] };
 }
 export const unknownTokens = (text: string) => [...new Set([...text.matchAll(/\{([A-Za-z _]+)\}/g)].map((m) => m[1]).filter((t) => !TOKENS[t.toLowerCase().replace(/[ _]/g, '')]))];
 
@@ -265,4 +305,36 @@ export function skipReason(l: Lead, step: Step | undefined, s: Settings, o: { al
   }
   const missing = [...render(step.subject ?? '', l, s).missing, ...render(`${step.body}\n\n${s.signature}`, l, s).missing];
   return missing.length ? `Missing ${[...new Set(missing)].map((m) => `{${m}}`).join(', ')}` : '';
+}
+
+// ---------- the draft rubric ----------
+export type RubricItem = { id: string; text: string; pts: number; got: number; note: string };
+export type Rubric = { score: number; items: RubricItem[]; blocked: string };
+export const PASS_MARK = 80;
+const PLACEHOLDER = /\[[A-Z][A-Z0-9 ,'’-]{3,}\]/;
+// Things Vobiz has not yet cleared for outreach (project notes): naming customers, a calls-a-day figure, the whitepaper.
+const UNAPPROVED: [RegExp, string][] = [[/sarvam|bolna|ringg|vaani/i, 'customer names'], [/12\s*[–-]\s*15\s*million/i, 'the calls-a-day figure'], [/whitepaper/i, 'the whitepaper offer']];
+const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+
+/** Scores one email against seven checks worth 100 points. Sending is blocked below the pass mark, or while it holds unapproved claims or a placeholder. */
+export function scoreDraft(d: { subject: string; body: string }, lead: Lead, approved: boolean): Rubric {
+  const body = d.body;
+  const sigWords = [...new Set((lead.signal ?? '').toLowerCase().match(/[a-z0-9]{5,}/g) ?? [])];
+  const hits = sigWords.filter((w) => body.toLowerCase().includes(w)).length;
+  const flagged = UNAPPROVED.filter(([re]) => re.test(body)).map(([, name]) => name);
+  const hasPlaceholder = PLACEHOLDER.test(body) || PLACEHOLDER.test(d.subject);
+  const n = countWords(body);
+  const sw = countWords(d.subject);
+  const items: RubricItem[] = [
+    { id: 'signal', text: 'Opens with a real signal about them', pts: 20, got: hits >= Math.min(2, sigWords.length) && sigWords.length ? 20 : 0, note: lead.signal ? (hits >= Math.min(2, sigWords.length) ? `Uses: “${lead.signal.slice(0, 80)}”` : 'The email does not mention what the research found about them') : 'No research signal on file for this company. Write your own opening line.' },
+    { id: 'ask', text: 'One clear ask', pts: 15, got: /\b(\d+\s*-?\s*minutes?|call|chat|meeting|demo|let me know|send it over)\b/i.test(body) && (body.match(/\?/g) ?? []).length <= 2 ? 15 : 0, note: 'A short call or meeting, not several questions' },
+    { id: 'claims', text: 'Only facts Vobiz has approved', pts: 20, got: hasPlaceholder ? 0 : flagged.length && !approved ? 2 : 20, note: hasPlaceholder ? 'A placeholder in capital letters is still in the text' : flagged.length && !approved ? `Not approved yet: ${flagged.join(', ')}` : flagged.length ? `Approved by Vobiz: ${flagged.join(', ')}` : 'No claims that need approval' },
+    { id: 'fit', text: lead.kind === 'partner' ? 'Fit line for a partner' : 'Fit line for a customer', pts: 15, got: /\b(sip|local numbers|voice api|telephony|carrier|latency|spam)\b/i.test(body) ? 15 : 0, note: lead.kind === 'partner' ? 'Says what sits underneath their voice product' : 'Says what Vobiz fixes in their calling' },
+    { id: 'length', text: '120 words or fewer', pts: 10, got: n <= 120 ? 10 : 0, note: `${n} words` },
+    { id: 'subject', text: 'Subject of 8 words or fewer, no tricks', pts: 10, got: sw > 0 && sw <= 8 && !/!/.test(d.subject) ? 10 : 0, note: `${sw} words` },
+    { id: 'optout', text: 'Opt-out line', pts: 10, got: /(not relevant|unsubscribe|opt.?out|not write again|won.?t write|will not write)/i.test(body) ? 10 : 0, note: 'Lets them say no in one line' },
+  ];
+  const score = items.reduce((t, i) => t + i.got, 0);
+  const blocked = hasPlaceholder ? 'a placeholder is still in the text' : flagged.length && !approved ? `it names things Vobiz has not approved (${flagged.join(', ')})` : score < PASS_MARK ? `the score ${score} is below the pass mark of ${PASS_MARK}` : '';
+  return { score, items, blocked };
 }

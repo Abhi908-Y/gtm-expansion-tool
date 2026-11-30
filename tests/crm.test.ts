@@ -80,7 +80,7 @@ describe('templates and the day plan', () => {
 async function seed() {
   const leads = buildImport([{ name: 'c.csv', text: CONTACTS }], { kind: 'partner' }, NOW).leads;
   await act('import', { leads });
-  await act('settings', { senderName: 'Sam Seller', cc: 'boss@example.com', signature: '', whatsapp: '' });
+  await act('settings', { senderName: 'Sam Seller', cc: 'boss@example.com', signature: '', whatsapp: '', approved: true });
   return (await act('load', {})).crm.leads as typeof leads;
 }
 

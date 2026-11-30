@@ -1,0 +1,30 @@
+// What a recheck looks for, per region. Pure data, shared by the browser (to plan and show progress) and the server (to run it).
+import type { Kind } from '../crm/model';
+
+export const COUNTRIES: Record<string, string[]> = {
+  'Southeast Asia': ['Singapore', 'Indonesia', 'Philippines', 'Malaysia', 'Vietnam', 'Thailand'],
+  'Middle East': ['United Arab Emirates', 'Saudi Arabia', 'Qatar', 'Turkey', 'Israel'],
+  Europe: ['United Kingdom', 'Netherlands', 'Germany', 'Spain', 'Sweden', 'France'],
+};
+
+export type Group = { id: string; kind: Kind; label: string; desc: string; allowed: string[]; quick: boolean };
+export const GROUPS: Group[] = [
+  { id: 'voice-ai', kind: 'partner', label: 'Voice AI builders', quick: true, allowed: ['Voice AI agent builder', 'Conversational AI adding voice', 'AI agency / CX integrator'], desc: 'voice AI agent builders / AI voice-bot platforms / AI agencies and CX integrators that build AI voice agents for clients / conversational AI companies adding voice' },
+  { id: 'ccaas', kind: 'partner', label: 'Contact-centre software and BPOs', quick: true, allowed: ['Call-centre / CCaaS software', 'Call centre / BPO', 'Dialer / telemarketing software', 'CRM / engagement with calling'], desc: 'contact-centre software (CCaaS) vendors, outbound dialer or telemarketing software, CRM or engagement platforms with calling, and call centres / BPOs that deploy AI voice agents' },
+  { id: 'bfsi', kind: 'enterprise', label: 'Banks, lenders, insurers', quick: true, allowed: ['BFSI'], desc: 'banks, digital lenders, buy-now-pay-later firms and insurers' },
+  { id: 'real-estate', kind: 'enterprise', label: 'Real estate', quick: true, allowed: ['Real estate'], desc: 'property developers and real-estate agencies' },
+  { id: 'automotive', kind: 'enterprise', label: 'Automotive', quick: true, allowed: ['Automotive'], desc: 'car makers, car importers and dealer groups, and car-rental or leasing companies' },
+  { id: 'logistics', kind: 'enterprise', label: 'Logistics and delivery', quick: false, allowed: ['Logistics'], desc: 'logistics, courier and delivery companies' },
+  { id: 'healthcare', kind: 'enterprise', label: 'Healthcare', quick: false, allowed: ['Healthcare'], desc: 'hospitals and healthcare groups' },
+  { id: 'retail', kind: 'enterprise', label: 'Retail and e-commerce', quick: false, allowed: ['E-commerce, retail and food'], desc: 'retailers, e-commerce and food-delivery companies' },
+  { id: 'telecom', kind: 'enterprise', label: 'Telecom', quick: false, allowed: ['Telecom'], desc: 'mobile and broadband telecom operators' },
+  { id: 'travel', kind: 'enterprise', label: 'Travel', quick: false, allowed: ['Travel and leisure'], desc: 'airlines, travel and tourism companies' },
+  { id: 'utilities', kind: 'enterprise', label: 'Utilities', quick: false, allowed: ['Utilities, industrial and other'], desc: 'electricity, water, gas and other utilities' },
+];
+
+export type Step = { country: string; group: string; label: string };
+/** The checks a recheck will run: every country in the region against each chosen group. */
+export function recheckPlan(region: string, scope: 'partner' | 'enterprise' | 'both', depth: 'quick' | 'full'): Step[] {
+  const groups = GROUPS.filter((g) => (scope === 'both' || g.kind === scope) && (depth === 'full' || g.quick));
+  return (COUNTRIES[region] ?? []).flatMap((country) => groups.map((g) => ({ country, group: g.id, label: `${country}: ${g.label}` })));
+}

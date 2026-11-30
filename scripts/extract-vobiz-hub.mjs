@@ -3,6 +3,7 @@
 // Writes src/components/vobiz/hub.css and data/vobiz/{sections.json,knowledge.json,accounts.json,partner-types.json}.
 // Personal data stays out of the repo: the people table is cut from the outreach page and only company-level facts are kept.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 const src = readFileSync(process.argv[2], 'utf8');
 const out = 'data/vobiz';
@@ -59,6 +60,12 @@ writeFileSync(`${out}/sections.json`, JSON.stringify({ meta, html: Object.fromEn
 const plain = (h) => decode(h.replace(/<\/tr>/g, '\n').replace(/<\/t[dh]>/g, ' | ').replace(/<li[^>]*>/g, '\n- ').replace(/<\/(p|h\d|div|ul|ol)>|<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+/g, ' ').replace(/ \| \n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 const KNOW = ['about', 'product', 'market', 'middle-east', 'europe', 'southeast-asia', 'target-markets', 'competitors', 'customers', 'partners', 'channels', 'outreach', 'playbook', 'inputs', 'assumptions', 'questions'];
 writeFileSync(`${out}/knowledge.json`, JSON.stringify({ sections: Object.fromEntries(KNOW.map((k) => [k, plain(derived[k] ?? full[k])])) }));
+
+// ---------- checklist ----------
+const ck = src.slice(src.indexOf('const STEP_NAMES'), src.indexOf('const LABEL'));
+const ctx = vm.createContext({});
+vm.runInContext(ck + ';this.out={STEP_NAMES,ITEMS}', ctx);
+writeFileSync(`${out}/checklist.json`, JSON.stringify(ctx.out));
 
 // ---------- css (content components only) ----------
 const css = /<style>([\s\S]*?)<\/style>/.exec(src)[1].replace(/\/\*[\s\S]*?\*\//g, '');

@@ -3,7 +3,8 @@ import { deleteSecret, getSecret, putSecret } from './db';
 import { Bad } from './errors';
 import { seal, unseal } from './secrets';
 
-const SCOPE = 'https://www.googleapis.com/auth/gmail.compose';
+// compose: create drafts and send. readonly: read replies to the emails this tool sent (it looks only at those threads).
+const SCOPE = 'https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly';
 const SECRET = 'google';
 
 export const googleConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.APP_SECRET);
@@ -84,3 +85,14 @@ export const sendRaw = async (at: string, raw: string) => {
   const d = await gmail(at, 'messages/send', { raw });
   return { id: d.id as string, thread: d.threadId as string };
 };
+
+export type ThreadMessage = { id: string; internalDate?: string; snippet?: string; payload?: { headers?: { name: string; value: string }[] } };
+/** One thread's messages with their sender, time and a short snippet. A 403 means the connection predates the read permission. */
+export async function getThread(at: string, id: string): Promise<ThreadMessage[]> {
+  try {
+    return ((await gmail(at, `threads/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)).messages ?? []) as ThreadMessage[];
+  } catch (e) {
+    if (/insufficient|scope|permission/i.test(String((e as Error).message))) throw new Bad('Gmail needs permission to read replies. Disconnect Gmail in Templates and Gmail, then connect it again.', 403);
+    throw e;
+  }
+}

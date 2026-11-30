@@ -25,19 +25,21 @@ Plan which countries a company should enter first. Give it a company, its websit
 
 Not built yet: Apollo contacts (personal phone numbers need it).
 
-### Vobiz AI (pinned on the home page, `/vobiz`)
+### Vobiz AI International Expansion Strategy (pinned on the home page, `/vobiz`)
 
-A standing plan for Vobiz, made from the finished example the first time you open it, then yours to change. It is an ordinary plan page: Overview, Company, Countries, Competitors, Outreach, Strategy, plus **Customer prospecting** and **Partners and channels**. Each tab has two views: **Project research** (the team's hand-written desk research, laid out as cards) and **Tool research** (the tool's own checked findings). The Ask AI assistant knows both, and can add countries, competitors and accounts for you.
+The project research in the layout of the project page: steps 1 to 8, a progress meter, and under the market and competitor pages the tool's own checked findings. Step 4 is a working outreach CRM; the Ask AI assistant (bottom right) knows the research, and the light/dark switch is in the top bar. `/p/vobiz` is the same company as a full plan with the tool's research tabs.
 
-**Customer prospecting** splits every region into voice AI companies and channel partners, and industries and enterprises, then tracks people through a day-by-day sequence:
+**Customer prospecting** has a tab per region (Southeast Asia first). Each region lists its companies in two categories, partner and customer. A row shows the company, the signals for why it fits, the channel fit, the contact, email, LinkedIn, the level reached (L1, L2, L3), the outreach buttons and the reply. Tabs filter by stage: Not connected, Level 1, 2 or 3 connected, Replied, Meeting set. Press a company name for its window: timeline, the reply read from Gmail, and the next email as an editable draft scored by a rubric.
 
+- **Levels.** Level 1 is the first touch (LinkedIn note, LinkedIn message, first email), level 2 the follow-up, level 3 the last offer. A step counts when it is sent from the CRM or marked as sent.
+- **Draft rubric** (100 points, pass mark 80): opens with a real signal about them (20), one clear ask (15), only facts Vobiz has approved (20), a fit line for partner or customer (15), 120 words or fewer (10), a subject of 8 words or fewer (10), an opt-out line (10). Sending is locked below the pass mark, while a placeholder is in the text, or while the wording names customers or figures Vobiz has not approved.
+- **Replies.** With Gmail connected, the replies to emails sent from the CRM are read on open, every five minutes while the page is open, and on "Sync now". Only the threads of emails the tool sent are read. Connecting needs the read permission too: disconnect and connect again if replies cannot be read.
+- **Excel.** "Download Excel" gives a sheet per region and one for all, with Company name, Person name, Email, LinkedIn, Company type, and for each level a "connect done" Yes/No column and a "connect date" column (blank when not done).
+- **Recheck for new customers** goes back to the web country by country for companies not on the list. A company is added only when its own website opens, its name is on it and a fetched page backs the claim with a quote; new ones are tagged "New". With `APOLLO_API_KEY` set it also searches Apollo, and "Find contacts" lists people at a company (free) before you choose whom to add with an email (uses credits). "Also check for new competitors" asks the competitor finder for suggestions.
 - **Import** Apollo CSV exports in the browser. People are stored in your own workspace, never in the repository.
-- **Today** lists the steps that are due. Email goes through Gmail (send now, save as drafts, or send yourself a test). LinkedIn steps open a queue where you copy each message and press "I sent it" (LinkedIn does not allow tools to send for you). WhatsApp opens a pre-typed chat you send yourself.
-- A reply, a meeting or a "no" stops the sequence. Every action is logged, and **Download tracker (Excel)** exports people and activity.
-- Safeguards: verified emails only by default, one email per person per step, a daily cap of 400, an explicit confirmation before any send, and a reminder that the default copy names Sarvam and Bolna and quotes a calls-a-day figure that Vobiz has not yet cleared.
+- LinkedIn does not allow tools to send for you: the CRM writes each message, you send it and press "I sent it". WhatsApp opens a pre-typed chat you send yourself.
 
-The light/dark switch is in the top bar. Regenerate the research data from the saved artifact with `node scripts/extract-vobiz-hub.mjs <artifact.html>`; `scripts/research-vobiz-accounts.ts` adds accounts the tool found and verified itself.
-
+Regenerate the research data from the saved artifact with `node scripts/extract-vobiz-hub.mjs <artifact.html>`; `scripts/research-vobiz-accounts.ts` is the batch version of the recheck.
 ### Gmail setup (once, by the site owner)
 
 1. In Google Cloud, create a project, enable the **Gmail API**, and configure the OAuth consent screen (External; add yourself as a test user).

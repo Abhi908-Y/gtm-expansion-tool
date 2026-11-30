@@ -1,10 +1,11 @@
 'use client';
-// Customer prospecting for the Vobiz plan. Kept as built; the layout is waiting on a reference outreach tool.
+// Customer prospecting for the Vobiz plan: the outreach table (regions, partner and customer categories, signals, levels, replies), the company window, the recheck and the Excel file.
 import accountsData from '../../../data/vobiz/accounts.json';
 import curated from '../../../data/vobiz/curated-accounts.json';
 import partnerTypes from '../../../data/vobiz/partner-types.json';
 import toolAccountsData from '../../../data/vobiz/tool-accounts.json';
-import Customers, { type Account } from './Customers';
+import Outreach from './Outreach';
+import type { Account } from './rows';
 import './crm.css';
 
 // Accounts the tool found and verified itself (a quote from a fetched page), labelled as the tool's.
@@ -16,5 +17,5 @@ const accounts = [...(accountsData.accounts as any[]), ...(curated.accounts as a
 const known = Object.fromEntries(Object.entries(partnerTypes).map(([k, v]) => [k, { sector: v.type, country: v.country }]));
 
 export default function VobizCustomers() {
-  return <Customers accounts={accounts} gaps={accountsData.gaps} known={known} />;
+  return <Outreach accounts={accounts} known={known} />;
 }

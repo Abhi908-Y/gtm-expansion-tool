@@ -2,8 +2,11 @@
 // Nothing is sent without the visitor's explicit confirmation, and a lead is never emailed twice for the same step.
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
-import { accessFor, buildRaw, createDraft, disconnect, gmailStatus, sendRaw, validEmail } from '../google';
-import { type Crm, type Kind, type Lead, type LogEntry, type Settings, type Step, RUNNING, STAGES, DEFAULT_SETTINGS, defaultCrm, emptyLead, leadId, render, skipReason, unknownTokens } from './model';
+import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
+import { apolloOn, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
+import { discoverStep } from '../vobiz/discover';
+import { COUNTRIES, GROUPS } from '../vobiz/groups';
+import { type Crm, type Found, type Kind, type Lead, type LogEntry, type Settings, type Step, RUNNING, STAGES, DEFAULT_SETTINGS, defaultCrm, emptyLead, leadId, render, scoreDraft, skipReason, unknownTokens } from './model';
 
 const KEY = 'vobiz-crm';
 export const DAILY_CAP = 400; // Gmail allows about 500 a day on a free account; stay clear of it
@@ -36,7 +39,7 @@ function cleanLead(r: any, now: string): Lead | null {
       website: opt(r.website, 200), title: opt(r.title, 150),
       email: validEmail(email) ? email : undefined, emailStatus: opt(r.emailStatus, 30),
       linkedin: /^https?:\/\/([a-z0-9-]+\.)?linkedin\.com\//i.test(linkedin) ? linkedin : undefined,
-      phone: opt(r.phone, 40), tier: opt(r.tier, 10),
+      phone: opt(r.phone, 40), tier: opt(r.tier, 10), signal: opt(r.signal, 300),
     } as Partial<Lead> & { company: string; name: string },
     now,
   );
@@ -54,7 +57,7 @@ export async function crmAct(ws: string, action: string, b: any) {
 
   switch (action) {
     case 'load':
-      return { ok: true, crm: c, gmail: await status() };
+      return { ok: true, crm: c, gmail: await status(), apollo: apolloOn() };
 
     case 'import': {
       const rows = (Array.isArray(b.leads) ? b.leads : []).slice(0, 2000);
@@ -67,7 +70,7 @@ export async function crmAct(ws: string, action: string, b: any) {
         const have = byId.get(n.id);
         if (have) {
           // keep everything that has happened; refresh the contact facts
-          Object.assign(have, { title: n.title ?? have.title, email: n.email ?? have.email, emailStatus: n.emailStatus ?? have.emailStatus, linkedin: n.linkedin ?? have.linkedin, phone: n.phone ?? have.phone, website: n.website ?? have.website, sector: have.sector || n.sector, tier: n.tier ?? have.tier });
+          Object.assign(have, { title: n.title ?? have.title, email: n.email ?? have.email, emailStatus: n.emailStatus ?? have.emailStatus, linkedin: n.linkedin ?? have.linkedin, phone: n.phone ?? have.phone, website: n.website ?? have.website, sector: have.sector || n.sector, tier: n.tier ?? have.tier, signal: have.signal ?? n.signal });
           updated++;
         } else if (c.leads.length < MAX_LEADS) {
           c.leads.push(n);
@@ -95,7 +98,9 @@ export async function crmAct(ws: string, action: string, b: any) {
         if (STAGES.some((s) => s.id === patch.stage) && patch.stage !== l.stage) {
           note(l, 'status', `Stage: ${STAGES.find((s) => s.id === l.stage)?.label} → ${STAGES.find((s) => s.id === patch.stage)?.label}`);
           l.stage = patch.stage;
+          if (patch.stage === 'replied' && !l.reply) l.reply = { at: now, snippet: 'Marked as replied by you' };
         }
+        if (typeof patch.signal === 'string') l.signal = opt(patch.signal, 300);
         if (typeof patch.sector === 'string') l.sector = str(patch.sector, 80);
         if (isKind(patch.kind)) l.kind = patch.kind;
         if (typeof patch.notes === 'string') l.notes = str(patch.notes, 2000);
@@ -177,7 +182,7 @@ export async function crmAct(ws: string, action: string, b: any) {
     }
 
     case 'settings': {
-      const s: Settings = { senderName: str(b.senderName, 80).replace(/[\r\n]/g, ' '), cc: str(b.cc, 200), signature: str(b.signature, 800) || DEFAULT_SETTINGS.signature, whatsapp: str(b.whatsapp, 800) || DEFAULT_SETTINGS.whatsapp };
+      const s: Settings = { senderName: str(b.senderName, 80).replace(/[\r\n]/g, ' '), cc: str(b.cc, 200), signature: str(b.signature, 800) || DEFAULT_SETTINGS.signature, whatsapp: str(b.whatsapp, 800) || DEFAULT_SETTINGS.whatsapp, approved: b.approved === true };
       if (s.cc && !validEmail(s.cc)) throw new Bad('The CC address is not a valid email.');
       c.settings = s;
       await save(ws, c);
@@ -190,6 +195,95 @@ export async function crmAct(ws: string, action: string, b: any) {
 
     case 'send':
       return send(ws, c, b);
+
+    case 'saveDraft': {
+      // the user's edits to one person's email for one step; an empty body goes back to the template
+      const l = pick(c, ids([b.id]))[0];
+      if (!l) throw new Bad('Person not found', 404);
+      const step = String(b.step ?? '');
+      if (!c.sequences[l.kind].some((s) => s.id === step && s.channel === 'email')) throw new Bad('Not an email step');
+      const body = String(b.body ?? '').slice(0, 4000);
+      if (!body.trim()) delete l.drafts?.[step];
+      else (l.drafts ??= {})[step] = { subject: str(b.subject, 200), body };
+      await save(ws, c);
+      return { ok: true };
+    }
+
+    case 'sync':
+      return syncReplies(ws, c);
+
+    case 'recheck': {
+      // one country and one kind of company per request; the browser runs the whole plan and shows progress
+      const region = String(b.region ?? '');
+      const country = String(b.country ?? '');
+      const group = String(b.group ?? '');
+      const r = await discoverStep(c, region, country, group);
+      const g = GROUPS.find((x) => x.id === group)!;
+      let apollo = 0;
+      if (b.apollo === true && apolloOn()) {
+        const k = new Set([...c.leads.map((l) => l.company.toLowerCase()), ...(c.found ?? []).map((f) => f.company.toLowerCase()), ...r.found.map((f) => f.company.toLowerCase())]);
+        for (const o of await searchCompanies(country, g.kind === 'partner' ? ['voice ai', 'contact center software', 'conversational ai'] : g.desc.split(/,| and /).map((x) => x.trim()).filter(Boolean).slice(0, 3))) {
+          if (k.has(o.name.toLowerCase())) continue;
+          r.found.push({ id: 'f' + o.website.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30), region, kind: g.kind, sector: g.allowed[0], company: o.name, country: o.country, website: o.website, what: o.about || o.industry, foundAt: now, via: 'apollo' });
+          apollo++;
+        }
+      }
+      // nothing is saved here: the browser runs several checks at once and then adds the results one request at a time
+      const have = new Set((c.found ?? []).map((f) => f.id));
+      const fresh: Found[] = r.found.filter((f) => !have.has(f.id) && !(c.dismissed ?? []).includes(f.id));
+      return { ok: true, found: fresh, checked: r.checked, dropped: r.dropped, known: r.known, apollo };
+    }
+
+    case 'foundAdd': {
+      const url = (v: unknown) => (/^https?:\/\//i.test(String(v ?? '')) ? str(v, 300) : '');
+      const have = new Set((c.found ?? []).map((f) => f.id));
+      let added = 0;
+      for (const r of (Array.isArray(b.found) ? b.found : []).slice(0, 60)) {
+        const company = str(r?.company, 120);
+        const website = url(r?.website);
+        const id = str(r?.id, 40);
+        if (!company || !website || !id || have.has(id) || (c.dismissed ?? []).includes(id) || !isKind(r.kind)) continue;
+        (c.found ??= []).push({ id, region: str(r.region, 40), kind: r.kind, sector: str(r.sector, 80), company, country: str(r.country, 60), website, what: opt(r.what, 400), signal: opt(r.signal, 400), sourceUrl: url(r.sourceUrl) || undefined, quote: opt(r.quote, 400), foundAt: now, via: r.via === 'apollo' ? 'apollo' : 'web' });
+        have.add(id);
+        added++;
+      }
+      if (typeof b.region === 'string' && b.region) (c.lastCheck ??= {})[b.region.slice(0, 40)] = now;
+      await save(ws, c);
+      return { ok: true, added };
+    }
+
+    case 'foundSeen': {
+      const set = new Set(ids(b.ids));
+      for (const f of c.found ?? []) if (set.has(f.id) || b.all === true) f.seen = true;
+      await save(ws, c);
+      return { ok: true };
+    }
+
+    case 'foundDismiss': {
+      const set = new Set(ids(b.ids));
+      c.dismissed = [...new Set([...(c.dismissed ?? []), ...set])].slice(-2000);
+      c.found = (c.found ?? []).filter((f) => !set.has(f.id));
+      await save(ws, c);
+      return { ok: true };
+    }
+
+    case 'apolloPeople': {
+      // people at one company with the titles we sell to (no credits)
+      const domain = String(b.website ?? '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
+      if (!domain) throw new Bad('This company has no website to search with.');
+      return { ok: true, people: await searchPeople(domain, isKind(b.kind) ? b.kind : 'partner') };
+    }
+
+    case 'apolloAdd': {
+      // gets the person's email from Apollo (uses credits) and adds them to the list
+      const p = await reveal(String(b.apolloId ?? ''));
+      const n = cleanLead({ ...p, company: str(b.company, 120) || p.company, country: str(b.country, 60) || p.country, kind: b.kind, region: b.region, sector: b.sector, website: b.website, signal: b.signal, linkedin: p.linkedin }, now);
+      if (!n) throw new Bad('Could not add that person.');
+      if (c.leads.some((l) => l.id === n.id)) throw new Bad('That person is already in the list.');
+      c.leads.push(n);
+      await save(ws, c);
+      return { ok: true, id: n.id, emailStatus: p.emailStatus };
+    }
 
     default:
       throw new Bad('Unknown action', 404);
@@ -221,11 +315,12 @@ async function send(ws: string, c: Crm, b: any) {
     const why = skipReason(l, step, c.settings, { allowUnverified: b.allowUnverified === true, test: mode === 'test' });
     if (why || !step) r.note = why || 'This list has no such step';
     else {
-      const subject = render(step.subject ?? '', l, c.settings);
-      const text = render(`${step.body}
-
-${c.settings.signature}`, l, c.settings);
-      try {
+      const edited = l.drafts?.[step.id]; // the person's own edit of this email, if any
+      const subject = edited ? { text: edited.subject, missing: [] as string[] } : render(step.subject ?? '', l, c.settings);
+      const text = edited ? { text: edited.body, missing: [] as string[] } : render(step.body + '\n\n' + c.settings.signature, l, c.settings);
+      const rub = scoreDraft({ subject: subject.text, body: text.text }, l, c.settings.approved === true);
+      if (mode === 'send' && rub.blocked) r.note = 'Blocked by the draft rubric: ' + rub.blocked;
+      else try {
         const raw = buildRaw({ to: mode === 'test' ? own : l.email!, cc: mode === 'send' ? cc || null : null, subject: (mode === 'test' ? '[TEST] ' : '') + subject.text, body: text.text });
         if (mode === 'draft') await createDraft(at, raw);
         const sent = mode === 'draft' ? null : await sendRaw(at, raw);
@@ -246,6 +341,47 @@ ${c.settings.signature}`, l, c.settings);
     }
   }
   return { ok: true, results, sentToday: sentToday + results.filter((r) => r.status === 'sent').length };
+}
+
+/** Reads the Gmail threads of emails this tool sent, and records who answered. It looks at those threads only, never at the rest of the mailbox. */
+async function syncReplies(ws: string, c: Crm) {
+  const at = await accessFor(ws);
+  const own = (await gmailStatus(ws)).email.toLowerCase();
+  const waiting = c.leads.filter((l) => !l.reply && !l.bounced && ['new', 'contacted'].includes(l.stage) && Object.values(l.done).some((d) => d.thread)).slice(0, 150);
+  let replied = 0;
+  let bounced = 0;
+  const queue = [...waiting];
+  await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      for (let l = queue.shift(); l; l = queue.shift()) {
+        const threads = [...new Set(Object.values(l.done).map((d) => d.thread).filter(Boolean))] as string[];
+        for (const t of threads) {
+          const sentAt = Math.min(...Object.values(l.done).filter((d) => d.thread === t).map((d) => Date.parse(d.at)));
+          const msgs = await getThread(at, t);
+          const other = msgs.find((m) => {
+            const from = (m.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '').toLowerCase();
+            return from && !from.includes(own) && Number(m.internalDate ?? 0) > sentAt;
+          });
+          if (!other) continue;
+          const from = (other.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '').toLowerCase();
+          const when = new Date(Number(other.internalDate)).toISOString();
+          if (/mailer-daemon|postmaster/.test(from)) {
+            l.bounced = true;
+            note(l, 'email', 'The email bounced (Gmail reported a delivery failure)');
+            bounced++;
+          } else {
+            l.reply = { at: when, snippet: String(other.snippet ?? '').slice(0, 280) };
+            if (RUNNING.includes(l.stage)) l.stage = 'replied';
+            note(l, 'email', `Reply received: ${l.reply.snippet.slice(0, 120)}`);
+            replied++;
+          }
+          break;
+        }
+      }
+    }),
+  );
+  if (replied || bounced) await save(ws, c);
+  return { ok: true, checked: waiting.length, replied, bounced };
 }
 
 export { leadId };

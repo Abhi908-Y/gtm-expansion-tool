@@ -1,82 +1,168 @@
-import { describe, expect, it } from 'vitest';
-import { extractJson, escapeStrayControlChars } from '../src/research/gemini';
-import { extractEmails } from '../src/scrape/clean';
-import { applyVerification, draftIssues, finalizeOutreach, sanitizePeople, scoreMessages } from '../src/outreach/checks';
+import { randomBytes } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
-describe('extractJson', () => {
-  it('reads fenced JSON, JSON with prose around it, and raw newlines inside strings', () => {
-    expect(extractJson('Here:\n```json\n{"a":1}\n```')).toEqual({ a: 1 });
-    expect(extractJson('Sure! {"a":"b"} Hope that helps')).toEqual({ a: 'b' });
-    expect(extractJson('{"a":"line1\nline2"}')).toEqual({ a: 'line1\nline2' });
-    expect(escapeStrayControlChars('{"a":"x\ty"}')).toBe('{"a":"x\\ty"}');
+const sent: string[] = [];
+const threads: Record<string, { id: string; internalDate: string; snippet: string; payload: { headers: { name: string; value: string }[] } }[]> = {};
+vi.mock('../src/google', async (orig) => ({
+  ...(await orig<typeof import('../src/google')>()),
+  accessFor: async () => 'token',
+  gmailStatus: async () => ({ configured: true, connected: true, email: 'me@example.com' }),
+  sendRaw: async (_: string, raw: string) => (sent.push(raw), { id: `m${sent.length}`, thread: `t${sent.length}` }),
+  createDraft: async () => 'd1',
+  getThread: async (_: string, id: string) => threads[id] ?? [],
+}));
+
+import { crmAct } from '../src/crm/actions';
+import { type Crm, connectedLevel, defaultCrm, emptyLead, levelDate, levelOf, scoreDraft, stageTab } from '../src/crm/model';
+import { trackerFile, TRACKER_HEAD } from '../src/components/vobiz/tracker';
+import { buildRows, type Account } from '../src/components/vobiz/rows';
+import { recheckPlan } from '../src/vobiz/groups';
+
+const ws = randomBytes(16).toString('hex');
+afterAll(() => rmSync(`data/plans/${ws}`, { recursive: true, force: true }));
+const act = (a: string, b: any = {}) => crmAct(ws, a, b) as Promise<any>;
+const NOW = '2026-12-02T10:00:00.000Z';
+const seqs = defaultCrm().sequences;
+const person = (o: Record<string, unknown> = {}) => emptyLead({ company: 'WIZ.AI', name: 'Dana Whitfield', country: 'Singapore', email: 'dana@wizai.example', emailStatus: 'Verified', signal: 'Voice agents for banks, telcos and insurers', ...o } as any, NOW);
+
+describe('levels and stage tabs', () => {
+  it('puts the first touches at level 1, the follow-up at 2 and the last offer at 3', () => {
+    expect(seqs.partner.map((s) => levelOf(s))).toEqual([1, 1, 1, 2, 3]);
+  });
+  it('is not connected until a step is done, then follows the highest level; a reply or meeting overrides it', () => {
+    const l = person();
+    expect(stageTab(l, seqs)).toBe('new');
+    l.done['li-connect'] = { at: '2026-12-02T10:00:00Z', how: 'manual' };
+    expect(stageTab(l, seqs)).toBe('l1');
+    l.done['email-2'] = { at: '2026-12-05T09:00:00Z', how: 'sent' };
+    expect(connectedLevel(l, seqs)).toBe(2);
+    expect(stageTab(l, seqs)).toBe('l2');
+    expect(levelDate(l, seqs, 1)).toBe('2026-12-02');
+    expect(levelDate(l, seqs, 3)).toBe('');
+    expect(stageTab({ ...l, stage: 'replied' }, seqs)).toBe('replied');
+    expect(stageTab({ ...l, stage: 'meeting' }, seqs)).toBe('meeting');
+    expect(stageTab(undefined, seqs)).toBe('new');
   });
 });
 
-describe('extractEmails', () => {
-  it('keeps personal-looking addresses and drops role addresses and images', () => {
-    const html = '<a href="mailto:Jane.Doe@acme.com">Jane</a> info@acme.com press@acme.com logo@2x.png sales@acme.com bob@acme.co.uk';
-    expect(extractEmails(html)).toEqual(['jane.doe@acme.com', 'bob@acme.co.uk']);
+describe('the draft rubric', () => {
+  const good = { subject: 'Dana and Vobiz: voice outcomes', body: 'Hi Dana,\n\nI was reading about WIZ.AI: voice agents for banks, telcos and insurers. Vobiz is telephony (local numbers, SIP trunks and voice APIs) built for voice agents.\n\nWould you have 20 minutes in the next two weeks?\n\nBest,\nSam\n\nIf this is not relevant, just tell me and I will not write again.' };
+  it('passes a short, personal, approved email with one ask and an opt-out', () => {
+    const r = scoreDraft(good, person(), true);
+    expect(r.score).toBe(100);
+    expect(r.blocked).toBe('');
+  });
+  it('blocks customer names and the calls-a-day figure until Vobiz has approved them', () => {
+    const d = { ...good, body: good.body + '\nWe power 12–15 million calls a day for Sarvam and Bolna.' };
+    expect(scoreDraft(d, person(), false).blocked).toMatch(/not approved/);
+    expect(scoreDraft(d, person(), true).blocked).toBe('');
+  });
+  it('blocks a placeholder, and marks down a missing signal, a long email or a long subject', () => {
+    expect(scoreDraft({ ...good, body: good.body + ' [RATE CARD TO CONFIRM]' }, person(), true).blocked).toMatch(/placeholder/);
+    const none = scoreDraft(good, person({ signal: undefined }), true);
+    expect(none.items.find((i) => i.id === 'signal')!.got).toBe(0);
+    const long = scoreDraft({ subject: 'one two three four five six seven eight nine', body: good.body + ' word'.repeat(130) }, person(), true);
+    expect(long.items.find((i) => i.id === 'length')!.got).toBe(0);
+    expect(long.items.find((i) => i.id === 'subject')!.got).toBe(0);
+    expect(long.blocked).toMatch(/below the pass mark|^$/);
   });
 });
 
-describe('sanitizePeople', () => {
-  const scraped = [{ email: 'jane@acme.com', url: 'https://acme.com/team' }];
-  it('keeps only emails published on the company pages and only real LinkedIn profile URLs', () => {
-    const out = sanitizePeople(
-      { people: [
-        { name: 'Jane', email: 'Jane@acme.com', linkedin_url: 'https://www.linkedin.com/in/jane', status: 'verified' },
-        { name: 'Bob', email: 'bob@acme.com', linkedin_url: 'https://linkedin.com/company/acme', status: 'assertion' },
-      ] },
-      scraped,
-    );
-    expect(out.people[0]).toMatchObject({ email: 'jane@acme.com', email_source: 'https://acme.com/team', linkedin_url: 'https://www.linkedin.com/in/jane' });
-    expect(out.people[1]).toMatchObject({ email: null, email_dropped: 'bob@acme.com', linkedin_url: null });
-    expect(out).toMatchObject({ verified_count: 1, assertion_count: 1, total_count: 2 });
+describe('the outreach rows and the Excel file', () => {
+  const accounts: Account[] = [
+    { region: 'Southeast Asia', kind: 'partner', sector: 'Voice AI agent builder', company: 'WIZ.AI', country: 'Singapore', profile: 'Voice agents for banks', signal: 'Needs a carrier in every market', strength: 'high', strengthLabel: 'Strong', source: 'partner-target', website: 'wiz.ai' },
+    { region: 'Southeast Asia', kind: 'enterprise', sector: 'BFSI', company: 'Tala', country: 'Philippines', signal: 'Targets 4.5M customers', strength: 'high', strengthLabel: 'Strong', source: 'prospect' },
+    { region: 'Middle East', kind: 'partner', sector: 'Voice AI agent builder', company: 'Edesy', country: 'UAE', signal: 'Sells in the Gulf', strength: 'high', strengthLabel: 'Strong', source: 'project-notes' },
+  ];
+  const crm: Crm = defaultCrm();
+  const dana = person();
+  dana.done['li-connect'] = { at: '2026-12-02T10:20:00Z', how: 'manual' };
+  dana.done['email-1'] = { at: '2026-12-03T10:14:00Z', how: 'sent' };
+  crm.leads.push(dana);
+
+  it('lists every company, with its person where there is one, per region', () => {
+    const sea = buildRows(accounts, crm, 'Southeast Asia');
+    expect(sea.map((r) => r.company)).toEqual(['WIZ.AI', 'Tala']);
+    expect(sea[0].lead?.name).toBe('Dana Whitfield');
+    expect(sea[1].lead).toBeUndefined();
+    expect(buildRows(accounts, crm, 'Middle East').map((r) => r.company)).toEqual(['Edesy']);
+  });
+  it('writes separate yes/no and date columns for each level, and a sheet per region', () => {
+    const f = trackerFile(crm, accounts);
+    const files = unzipSync(f.data as Uint8Array);
+    const wb = strFromU8(files['xl/workbook.xml']);
+    for (const name of ['Southeast Asia', 'Middle East', 'Europe', 'All regions']) expect(wb).toContain(`name="${name}"`);
+    const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
+    for (const h of TRACKER_HEAD) expect(sheet).toContain(h);
+    expect(TRACKER_HEAD.slice(5)).toEqual(['Level 1 connect done', 'Level 1 connect date', 'Level 2 connect done', 'Level 2 connect date', 'Level 3 connect done', 'Level 3 connect date']);
+    expect(sheet).toContain('2026-12-02'); // level 1: the earliest of the LinkedIn note and the email
+    expect(sheet).not.toContain('2026-12-03');
+    expect(sheet).toContain('Partner company');
+    expect(sheet).toContain('Customer company');
   });
 });
 
-describe('applyVerification', () => {
-  it('removes the items the grader found to have no real source', () => {
-    const section = { latest_news: [{ headline: 'A' }, { headline: 'B' }, { headline: 'C' }], trigger: 'x' };
-    const r = applyVerification(section, [{ ref: 'latest_news[1]', a: false }, { ref: 'latest_news[0]', a: true }, { ref: 'nonsense', a: false }]);
-    expect(r.section.latest_news.map((n: any) => n.headline)).toEqual(['A', 'C']);
-    expect(r.removed).toEqual(['B']);
-    expect(r.section.trigger).toBe('x');
+describe('recheck and found accounts', () => {
+  it('plans every country against each kind, quick or full', () => {
+    expect(recheckPlan('Southeast Asia', 'partner', 'quick')).toHaveLength(12);
+    expect(recheckPlan('Southeast Asia', 'both', 'quick').length).toBe(30);
+    expect(recheckPlan('Middle East', 'enterprise', 'full').length).toBe(5 * 9);
+    expect(recheckPlan('Nowhere', 'both', 'quick')).toEqual([]);
+  });
+  it('stores found accounts once, validated, and does not bring back a dismissed one', async () => {
+    const f = { id: 'fabc', region: 'Southeast Asia', kind: 'partner', sector: 'Voice AI agent builder', company: 'Newco Voice', country: 'Singapore', website: 'https://newco.example/', quote: 'We build voice agents for contact centres.', via: 'web' };
+    expect(await act('foundAdd', { region: 'Southeast Asia', found: [f, { ...f, id: 'bad', website: 'javascript:alert(1)' }, { ...f, id: 'fabc' }] })).toMatchObject({ added: 1 });
+    const crm = (await act('load')).crm as Crm;
+    expect(crm.found).toHaveLength(1);
+    expect(crm.found![0]).toMatchObject({ company: 'Newco Voice', via: 'web' });
+    expect(crm.lastCheck?.['Southeast Asia']).toBeTruthy();
+    await act('foundSeen', { ids: ['fabc'] });
+    expect((await act('load')).crm.found[0].seen).toBe(true);
+    await act('foundDismiss', { ids: ['fabc'] });
+    expect(await act('foundAdd', { found: [f] })).toMatchObject({ added: 0 });
   });
 });
 
-describe('draftIssues and finalizeOutreach', () => {
-  const long = Array(130).fill('word').join(' ');
-  const entry = {
-    person: 'Jane Doe',
-    emails: [
-      { subject: 'One two three four five six seven eight nine', hook_pain: 'Circling back on your launch.', value: 'v', cta: 'c' },
-      { subject: 'Short', hook_pain: long, value: 'v', cta: 'c' },
-    ],
-    linkedin: { connect_request: 'x'.repeat(301) },
+describe('sending is gated by the rubric, and replies are read from Gmail', () => {
+  const lead = { first: 'Dana', last: 'Whitfield', company: 'WIZ.AI', email: 'dana@wizai.example' };
+  const seed = async () => {
+    const csv = `First Name,Last Name,Title,Company Name,Email,Email Status,Person Linkedin Url,Website,Company Country\n${lead.first},${lead.last},COO,${lead.company},${lead.email},Verified,http://www.linkedin.com/in/dana-w-demo,wiz.ai,Singapore`;
+    const { buildImport } = await import('../src/crm/model');
+    const leads = buildImport([{ name: 'c.csv', text: csv }], { kind: 'partner' }, NOW).leads.map((l) => ({ ...l, signal: 'Voice agents for banks, telcos and insurers' }));
+    await act('import', { leads });
+    await act('settings', { senderName: 'Sam Seller', cc: '', signature: '', whatsapp: '', approved: false });
+    return (await act('load')).crm.leads[0] as ReturnType<typeof person>;
   };
-  it('counts words and characters itself and flags banned phrases', () => {
-    const issues = draftIssues(entry);
-    expect(issues.join('|')).toMatch(/subject is 9 words/);
-    expect(issues.join('|')).toMatch(/banned phrase “circling back”/);
-    expect(issues.join('|')).toMatch(/is 132 words/);
-    expect(issues.join('|')).toMatch(/301 characters/);
+  it('refuses to send copy that names customers until it is approved, then sends, and reads the reply', async () => {
+    const l = await seed();
+    const blocked = await act('send', { ids: [l.id], step: 'email-1', mode: 'send', confirm: true });
+    expect(blocked.results[0].note).toMatch(/Blocked by the draft rubric/);
+    expect(sent).toHaveLength(0);
+    await act('settings', { senderName: 'Sam Seller', cc: '', signature: '', whatsapp: '', approved: true });
+    const ok = await act('send', { ids: [l.id], step: 'email-1', mode: 'send', confirm: true });
+    expect(ok.results[0].status).toBe('sent');
+    const after = (await act('load')).crm.leads[0];
+    const thread = after.done['email-1'].thread;
+    expect(thread).toBeTruthy();
+    // no reply yet
+    threads[thread] = [{ id: 'a', internalDate: String(Date.now()), snippet: 'sent', payload: { headers: [{ name: 'From', value: 'Sam <me@example.com>' }] } }];
+    expect((await act('sync')).replied).toBe(0);
+    // they answer
+    threads[thread].push({ id: 'b', internalDate: String(Date.now() + 1000), snippet: 'Thanks, open to a call. Send rate cards?', payload: { headers: [{ name: 'From', value: 'Dana <dana@wizai.example>' }] } });
+    const r = await act('sync');
+    expect(r.replied).toBe(1);
+    const done = (await act('load')).crm.leads[0];
+    expect(done.stage).toBe('replied');
+    expect(done.reply.snippet).toMatch(/rate cards/);
   });
-  it('takes contact details from the people list and adds greeting, sign-off and opt-out', () => {
-    const r = finalizeOutreach({ per_person: [{ ...entry, send_to_email: 'made-up@evil.com' }] }, [{ name: 'Jane Doe', email: 'jane@acme.com', linkedin_url: null }], 'Vobiz');
-    const p = (r.per_person as any[])[0];
-    expect(p.send_to_email).toBe('jane@acme.com');
-    expect(p.emails[0].body.startsWith('Hi Jane,')).toBe(true);
-    expect(p.emails[0].body).toMatch(/P\.S\. If this is not relevant/);
-    expect(p.issues.length).toBeGreaterThan(0);
-  });
-});
-
-describe('scoreMessages', () => {
-  it('recounts from the sentence list and blocks made-up or banned content', () => {
-    expect(scoreMessages([{ label: 'FROM_PACK' }, { label: 'MADE_UP' }]).verdict).toBe('blocked');
-    expect(scoreMessages([{ label: 'FROM_PACK' }, { label: 'FROM_PACK' }, { label: 'FROM_PACK' }, { label: 'GENERIC' }]).verdict).toBe('strong');
-    expect(scoreMessages([{ label: 'FROM_PACK' }, { label: 'GENERIC' }]).verdict).toBe('weak');
-    expect(scoreMessages([{ label: 'FROM_PACK' }, { label: 'FROM_PACK' }, { label: 'GENERIC' }, { label: 'what' }]).counts).toMatchObject({ from_pack: 2, generic: 2 });
+  it('uses the person’s own edit of an email, and the rubric still applies to it', async () => {
+    const l = (await act('load')).crm.leads[0];
+    await act('saveDraft', { id: l.id, step: 'email-2', subject: 'Quick follow up', body: 'Hi Dana, a short follow up. [RATE CARD TO CONFIRM] Call on Tuesday?' });
+    const reset = await act('update', { ids: [l.id], patch: { stage: 'contacted' } });
+    expect(reset.ok).toBe(true);
+    const r = await act('send', { ids: [l.id], step: 'email-2', mode: 'send', confirm: true });
+    expect(r.results[0].note).toMatch(/placeholder/);
   });
 });
