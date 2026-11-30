@@ -6,13 +6,14 @@ import { type Gmail, type Known, type Prefill, crmApi, localToday } from './api'
 import CompanyWindow from './CompanyWindow';
 import { EmailModal, LinkedInModal, WhatsAppModal } from './CrmModals';
 import CrmSetup from './CrmSetup';
+import ApolloContacts from './ApolloContacts';
 import { AddPanel, EditPanel, ImportPanel } from './Panels';
 import Recheck from './Recheck';
 import SharePanel from './SharePanel';
 import { type Account, type Row, buildRows, sameCompany, signalLine, tabOf } from './rows';
 import { trackerFile } from './tracker';
 
-type Panel = null | { t: 'share' } | { t: 'import' } | { t: 'add' } | { t: 'edit' } | { t: 'recheck' } | { t: 'email'; ids: string[]; step?: string } | { t: 'linkedin'; ids: string[]; step?: string } | { t: 'whatsapp'; ids: string[] };
+type Panel = null | { t: 'apollo' } | { t: 'share' } | { t: 'import' } | { t: 'add' } | { t: 'edit' } | { t: 'recheck' } | { t: 'email'; ids: string[]; step?: string } | { t: 'linkedin'; ids: string[]; step?: string } | { t: 'whatsapp'; ids: string[] };
 const fmt = (iso: string) => (iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
 export default function Outreach({ accounts, known }: { accounts: Account[]; known: Known }) {
@@ -110,9 +111,9 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const meetings = people.filter((r) => ['meeting', 'pilot', 'won'].includes(r.lead!.stage)).length;
   const withEmail = people.filter((r) => r.lead!.email).length;
 
-  const ids = [...sel];
-  const selectable = rows.filter((r) => r.lead);
-  const allOn = selectable.length > 0 && selectable.every((r) => sel.has(r.lead!.id));
+  const selRows = regionRows.filter((r) => sel.has(r.key));
+  const ids = selRows.flatMap((r) => (r.lead ? [r.lead.id] : []));
+  const allOn = rows.length > 0 && rows.every((r) => sel.has(r.key));
   const toggle = (id: string) => setSel((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set(s).add(id)));
   const nextStep = (l: NonNullable<Row['lead']>, channel: 'email' | 'linkedin') => crm!.sequences[l.kind].find((s) => s.channel === channel && !l.done[s.id]);
   const openRow = rows.find((r) => r.key === open) ?? regionRows.find((r) => r.key === open);
@@ -147,7 +148,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
     const reply = !l || connectedLevel(l, crm!.sequences) === 0 ? { t: 'Not contacted', c: '', sub: '' } : l.bounced ? { t: 'Bounced', c: 'bad', sub: 'Fix the address' } : l.reply ? { t: 'Replied', c: 'good', sub: `${fmt(l.reply.at.slice(0, 10))}: ${l.reply.snippet.slice(0, 50)}` } : { t: 'No reply', c: 'warn', sub: next ? `${levelLabel(levelOf(next.s))} due ${fmt(next.d)}` : '' };
     return (
       <tr key={r.key} className={l?.reply ? 'hl' : ''}>
-        <td>{l ? <input type="checkbox" aria-label={`Select ${l.name}`} checked={sel.has(l.id)} onChange={() => toggle(l.id)} /> : null}</td>
+        <td><input type="checkbox" aria-label={`Select ${r.company}${l ? `, ${l.name}` : ''}`} checked={sel.has(r.key)} onChange={() => toggle(r.key)} /></td>
         <td><button className="linkbtn" onClick={() => setOpen(r.key)}><b>{r.company}</b></button>{r.isNew && <span className="pill good" style={{ marginLeft: 6 }}>New</span>}<div className="sub">{r.country || '–'} · {r.sector || 'Sector to set'}</div></td>
         <td>{r.signals.length ? r.signals.map((s, i) => <span className="sig" key={i}>{s.href ? <a href={s.href} target="_blank" rel="noopener noreferrer">{s.text}</a> : s.text}</span>) : <span className="faint">No signal on file</span>}</td>
         <td><span className={`pill ${r.kind === 'partner' ? 'info' : 'good'}`}>{r.kind === 'partner' ? 'Partner channel' : 'Customer channel'}</span><div className="sub">{r.strengthLabel}</div></td>
@@ -227,18 +228,19 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
 
           {sel.size > 0 && (
             <div className="crm-bar" role="region" aria-label="Actions for the selected people">
-              <b>{sel.size} selected</b>
-              <button className="btn sm" disabled={busy} onClick={() => act(() => crmApi('start', { ids, date: today }))}>Start sequence (day 1 = today)</button>
-              <button className="btn sm primary" disabled={busy} onClick={() => setPanel({ t: 'email', ids })}>Send email…</button>
-              <button className="btn sm" disabled={busy} onClick={() => setPanel({ t: 'linkedin', ids })}>LinkedIn messages…</button>
-              <button className="btn sm" disabled={busy} onClick={() => setPanel({ t: 'whatsapp', ids })}>WhatsApp…</button>
-              <select aria-label="Set stage" value="" disabled={busy} onChange={(e) => e.target.value && act(() => crmApi('update', { ids, patch: { stage: e.target.value } }))}><option value="">Set stage…</option>{STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
-              <button className="btn sm" disabled={busy} onClick={() => setPanel({ t: 'edit' })}>Set type or sector…</button>
-              {sure ? <><button className="btn sm" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => act(async () => { await crmApi('remove', { ids }); setSel(new Set()); setSure(false); })}>Yes, remove {sel.size}</button><button className="btn sm ghost" onClick={() => setSure(false)}>Keep</button></> : <button className="btn sm ghost" onClick={() => setSure(true)}>Remove…</button>}
+              <b>{selRows.length} {selRows.length === 1 ? 'company' : 'companies'} selected</b><span className="sub">{ids.length} {ids.length === 1 ? 'person' : 'people'}</span>
+              <button className="btn sm primary" disabled={busy || !apollo} title={apollo ? '' : 'Add your Apollo key first'} onClick={() => setPanel({ t: 'apollo' })}>Get contacts through Apollo…</button>
+              <button className="btn sm" disabled={busy || !ids.length} onClick={() => act(() => crmApi('start', { ids, date: today }))}>Start sequence (day 1 = today)</button>
+              <button className="btn sm" disabled={busy || !ids.length} onClick={() => setPanel({ t: 'email', ids })}>Send email…</button>
+              <button className="btn sm" disabled={busy || !ids.length} onClick={() => setPanel({ t: 'linkedin', ids })}>LinkedIn messages…</button>
+              <button className="btn sm" disabled={busy || !ids.length} onClick={() => setPanel({ t: 'whatsapp', ids })}>WhatsApp…</button>
+              <select aria-label="Set stage" value="" disabled={busy || !ids.length} onChange={(e) => e.target.value && act(() => crmApi('update', { ids, patch: { stage: e.target.value } }))}><option value="">Set stage…</option>{STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>
+              <button className="btn sm" disabled={busy || !ids.length} onClick={() => setPanel({ t: 'edit' })}>Set type or sector…</button>
+              {sure ? <><button className="btn sm" style={{ color: 'var(--bad)' }} disabled={busy || !ids.length} onClick={() => act(async () => { await crmApi('remove', { ids }); setSel(new Set()); setSure(false); })}>Yes, remove {ids.length}</button><button className="btn sm ghost" onClick={() => setSure(false)}>Keep</button></> : <button className="btn sm ghost" disabled={!ids.length} onClick={() => setSure(true)}>Remove…</button>}
               <button className="btn sm ghost" onClick={() => setSel(new Set())}>Clear</button>
             </div>
           )}
-          {selectable.length > 0 && <label className="row small muted" style={{ gap: 6, margin: '0 0 8px' }}><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(selectable.map((r) => r.lead!.id)))} /> Select everyone shown who has a contact ({selectable.length})</label>}
+          {rows.length > 0 && <label className="row small muted" style={{ gap: 6, margin: '0 0 8px' }}><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((r) => r.key)))} /> Select all {rows.length} shown</label>}
 
           {section('partner')}
           {section('enterprise')}
@@ -255,8 +257,9 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
       {panel?.t === 'email' && crm && <EmailModal crm={crm} gmail={gmail} ids={panel.ids} step={panel.step} onClose={() => setPanel(null)} reload={async () => void (await refresh())} goSetup={() => { setPanel(null); setSub('setup'); }} />}
       {panel?.t === 'linkedin' && crm && <LinkedInModal crm={crm} ids={panel.ids} step={panel.step} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
       {panel?.t === 'whatsapp' && crm && <WhatsAppModal crm={crm} ids={panel.ids} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
+      {panel?.t === 'apollo' && crm && <ApolloContacts rows={selRows} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
       {panel?.t === 'share' && crm && <SharePanel token={crm.shareToken} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
-      {panel?.t === 'recheck' && crm && <Recheck crm={crm} region={region} apollo={apollo} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
+      {panel?.t === 'recheck' && crm && <Recheck crm={crm} region={region} apollo={apollo} counts={Object.fromEntries(REGIONS.map((r) => [r, new Set(buildRows(all, crm, r).map((x) => normName(x.company))).size]))} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
     </div>
   );
 }

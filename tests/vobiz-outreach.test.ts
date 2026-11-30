@@ -183,3 +183,40 @@ describe('the read-only share link', () => {
     expect(await sharedCrm('0'.repeat(36))).toBeNull();
   });
 });
+
+describe('Apollo in bulk', () => {
+  const calls: string[] = [];
+  const stub = (handler: (url: string) => unknown) => vi.stubGlobal('fetch', async (u: string) => (calls.push(u), new Response(JSON.stringify(handler(u)), { status: 200 })));
+  const row = { company: 'Newco Voice', website: 'https://newco.example', kind: 'partner', region: 'Southeast Asia', sector: 'Voice AI agent builder', country: 'Singapore', signal: 'Builds voice agents' };
+  it('finds the right people for each selected company, gets their emails, and adds them once', async () => {
+    process.env.APOLLO_API_KEY = 'k';
+    stub((u) => (u.includes('mixed_people/api_search') ? { people: [{ id: 'p1', first_name: 'Ana', title: 'CEO', has_email: true }, { id: 'p2', first_name: 'Ben', title: 'CTO', has_email: false }, { id: 'p3', first_name: 'Cy', title: 'COO', has_email: true }] } : { person: { first_name: u.includes('p1') ? 'Ana' : 'Cy', last_name: 'Tan', title: 'CEO', email: u.includes('p1') ? 'ana@newco.example' : 'cy@newco.example', email_status: 'verified', linkedin_url: 'http://www.linkedin.com/in/' + (u.includes('p1') ? 'ana' : 'cy') } }));
+    const r = await act('apolloContacts', { per: 2, companies: [row] });
+    expect(r).toMatchObject({ added: 2, credits: 2, limited: false });
+    const leads = (await act('load')).crm.leads.filter((l: any) => l.company === 'Newco Voice');
+    expect(leads.map((l: any) => l.email).sort()).toEqual(['ana@newco.example', 'cy@newco.example']);
+    expect(leads[0].signal).toBe('Builds voice agents'); // people with an email come first
+    const again = await act('apolloContacts', { per: 2, companies: [row] });
+    expect(again.added).toBe(0);
+    expect(again.results[0].note).toMatch(/Already in the list/);
+  });
+  it('looks the website up by name when there is none, and says so when it cannot', async () => {
+    stub((u) => (u.includes('mixed_companies/search') ? { organizations: [] } : { people: [] }));
+    const r = await act('apolloContacts', { per: 1, companies: [{ ...row, company: 'Ghost Co', website: '' }] });
+    expect(r.added).toBe(0);
+    expect(r.credits).toBe(1);
+    expect(r.results[0].note).toMatch(/No website/);
+  });
+  it('fills a region from Apollo with companies that are not on the list yet, then stores them', async () => {
+    stub(() => ({ organizations: [{ name: 'WIZ.AI', website_url: 'http://www.wiz.ai' }, { name: 'Fresh Voice Ltd', website_url: 'https://freshvoice.example', short_description: 'Voice bots' }] }));
+    const r = await act('recheck', { region: 'Southeast Asia', country: 'Singapore', group: 'voice-ai', mode: 'apollo', need: 10 });
+    expect(r.found.map((f: any) => f.company)).toEqual(['Fresh Voice Ltd']); // WIZ.AI is already known
+    expect(r.found[0]).toMatchObject({ via: 'apollo', kind: 'partner', region: 'Southeast Asia' });
+    expect((await act('foundAdd', { region: 'Southeast Asia', found: r.found })).added).toBe(1);
+  });
+  it('refuses to run without the key', async () => {
+    delete process.env.APOLLO_API_KEY;
+    await expect(act('apolloContacts', { companies: [row] })).rejects.toThrow(/not connected/);
+    vi.unstubAllGlobals();
+  });
+});

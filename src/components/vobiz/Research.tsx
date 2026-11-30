@@ -23,7 +23,7 @@ export function vobizExtras(): Record<string, ReactNode> {
       <Stack>
         <Card title="Company overview" ids={["about"]} open />
         <Card title="Company snapshot, what it sells, who buys, key insights" ids={['product-overview']} open />
-        <Card title="Mentor and expert inputs" ids={['inputs']} />
+        <Card title="Expert inputs" ids={['inputs']} />
         <Card title="Assumptions" ids={['assumptions']} />
         <Card title="Open questions" ids={['questions']} />
       </Stack>

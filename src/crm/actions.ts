@@ -4,9 +4,9 @@ import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
 import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
-import { apolloOn, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
-import { discoverStep } from '../vobiz/discover';
-import { COUNTRIES, GROUPS } from '../vobiz/groups';
+import { apolloOn, findDomain, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
+import { discoverStep, domainFromUrl, foundId, isKnown, knownSet } from '../vobiz/discover';
+import { APOLLO_SEARCH, COUNTRIES, GROUPS } from '../vobiz/groups';
 import { type Crm, type Found, type Kind, type Lead, type LogEntry, type Settings, type Step, RUNNING, STAGES, DEFAULT_SETTINGS, defaultCrm, emptyLead, leadId, render, scoreDraft, skipReason, unknownTokens } from './model';
 
 const KEY = 'vobiz-crm';
@@ -214,18 +214,27 @@ export async function crmAct(ws: string, action: string, b: any) {
       return syncReplies(ws, c);
 
     case 'recheck': {
-      // one country and one kind of company per request; the browser runs the whole plan and shows progress
+      // one country and one kind of company per request; the browser runs the whole plan and shows progress.
+      // mode "web" checks the web (slow, every company verified); mode "apollo" asks Apollo only (fast, to fill a region up to a target).
       const region = String(b.region ?? '');
       const country = String(b.country ?? '');
       const group = String(b.group ?? '');
-      const r = await discoverStep(c, region, country, group);
-      const g = GROUPS.find((x) => x.id === group)!;
+      const g = GROUPS.find((x) => x.id === group);
+      if (!g || !(COUNTRIES[region] ?? []).includes(country)) throw new Bad('Unknown check');
+      const mode = b.mode === 'apollo' ? 'apollo' : 'web';
+      const r = mode === 'web' ? await discoverStep(c, region, country, group) : { found: [] as Found[], checked: 0, dropped: 0, known: 0 };
       let apollo = 0;
-      if (b.apollo === true && apolloOn()) {
-        const k = new Set([...c.leads.map((l) => l.company.toLowerCase()), ...(c.found ?? []).map((f) => f.company.toLowerCase()), ...r.found.map((f) => f.company.toLowerCase())]);
-        for (const o of await searchCompanies(country, g.kind === 'partner' ? ['voice ai', 'contact center software', 'conversational ai'] : g.desc.split(/,| and /).map((x) => x.trim()).filter(Boolean).slice(0, 3))) {
-          if (k.has(o.name.toLowerCase())) continue;
-          r.found.push({ id: 'f' + o.website.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30), region, kind: g.kind, sector: g.allowed[0], company: o.name, country: o.country, website: o.website, what: o.about || o.industry, foundAt: now, via: 'apollo' });
+      if ((mode === 'apollo' || b.apollo === true) && apolloOn()) {
+        const k = knownSet(c);
+        for (const f of r.found) k.domains.add(domainFromUrl(f.website));
+        const want = Math.min(Math.max(Number(b.need) || 100, 1), 200);
+        const sea = APOLLO_SEARCH[group];
+        for (const o of await searchCompanies(country, sea.keywords, { perPage: 100, employees: sea.employees })) {
+          if (apollo >= want) break;
+          const domain = domainFromUrl(o.website);
+          if (!domain || isKnown(k, o.name, domain)) continue;
+          k.domains.add(domain);
+          r.found.push({ id: foundId(domain), region, kind: g.kind, sector: g.allowed[0], company: o.name, country: o.country || country, website: o.website, what: o.about || o.industry || undefined, foundAt: now, via: 'apollo' });
           apollo++;
         }
       }
@@ -233,6 +242,49 @@ export async function crmAct(ws: string, action: string, b: any) {
       const have = new Set((c.found ?? []).map((f) => f.id));
       const fresh: Found[] = r.found.filter((f) => !have.has(f.id) && !(c.dismissed ?? []).includes(f.id));
       return { ok: true, found: fresh, checked: r.checked, dropped: r.dropped, known: r.known, apollo };
+    }
+
+    case 'apolloContacts': {
+      // For each company: find the people we sell to (free), then get the email of up to "per" of them (uses Apollo credits).
+      // Several companies per request, saved once. The browser asks the user to allow this before it starts.
+      if (!apolloOn()) throw new Bad('Apollo is not connected on this site yet.', 503);
+      const per = Math.min(Math.max(Number(b.per) || 2, 1), 3);
+      const list = (Array.isArray(b.companies) ? b.companies : []).slice(0, 6) as any[];
+      const results: { company: string; added: number; note: string }[] = [];
+      const fresh: Lead[] = [];
+      let credits = 0;
+      let limited = false;
+      await Promise.all(
+        list.map(async (x) => {
+          const company = str(x?.company, 120);
+          const out = { company, added: 0, note: '' };
+          results.push(out);
+          try {
+            let domain = domainFromUrl(str(x?.website, 300));
+            if (!domain && company) {
+              credits++;
+              domain = await findDomain(company);
+            }
+            if (!domain) return void (out.note = 'No website found for this company');
+            const kind = isKind(x?.kind) ? x.kind : 'partner';
+            const people = (await searchPeople(domain, kind)).sort((p, q) => Number(q.hasEmail) - Number(p.hasEmail)).slice(0, per);
+            if (!people.length) return void (out.note = 'Apollo has nobody with the titles we sell to');
+            for (const p of people) {
+              credits++;
+              const v = await reveal(p.id);
+              const n = cleanLead({ ...v, company: company || v.company, country: str(x?.country, 60) || v.country, kind, region: x?.region, sector: x?.sector, website: domain, signal: x?.signal }, now);
+              if (n && !c.leads.some((l) => l.id === n.id) && !fresh.some((l) => l.id === n.id)) (fresh.push(n), out.added++);
+            }
+            if (!out.added) out.note = 'Already in the list';
+          } catch (e) {
+            out.note = e instanceof Error ? e.message.slice(0, 120) : 'Apollo failed';
+            if (/too many requests/i.test(out.note)) limited = true;
+          }
+        }),
+      );
+      for (const l of fresh) if (c.leads.length < MAX_LEADS) c.leads.push(l);
+      if (fresh.length) await save(ws, c);
+      return { ok: true, added: fresh.length, credits, results, limited };
     }
 
     case 'share': {

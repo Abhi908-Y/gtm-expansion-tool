@@ -32,7 +32,7 @@ export function knownSet(crm: Crm) {
   const domains = new Set(accounts.flatMap((a) => (a.website ? [domainOf(a.website)] : [])).filter(Boolean));
   return { names, domains, list: accounts.map((a) => a.company) };
 }
-const isKnown = (k: ReturnType<typeof knownSet>, company: string, domain: string | null) => {
+export const isKnown = (k: ReturnType<typeof knownSet>, company: string, domain: string | null) => {
   const n = key(company);
   return (domain ? k.domains.has(domain) : false) || [...k.names].some((x) => x === n || (n.length >= 6 && x.length >= 6 && (x.includes(n) || n.includes(x))));
 };
@@ -120,3 +120,7 @@ export async function discoverStep(crm: Crm, region: string, country: string, gr
   );
   return { found, checked: cands.length, dropped, known };
 }
+
+/** The id a found account gets: the same company found twice, on the web and in Apollo, is one account. */
+export const foundId = (domain: string) => 'f' + key(domain);
+export const domainFromUrl = domainOf;

@@ -25,8 +25,8 @@ async function post(path: string, params: Record<string, string | number | strin
 
 export type ApolloOrg = { name: string; website: string; country: string; industry: string; about: string };
 /** Companies in a country matching keywords. One credit a page of up to 100. */
-export async function searchCompanies(country: string, keywords: string[], perPage = 25): Promise<ApolloOrg[]> {
-  const d = await post('mixed_companies/search', { organization_locations: [country], q_organization_keyword_tags: keywords, per_page: perPage, page: 1 });
+export async function searchCompanies(country: string, keywords: string[], o: { perPage?: number; employees?: string } = {}): Promise<ApolloOrg[]> {
+  const d = await post('mixed_companies/search', { organization_locations: [country], q_organization_keyword_tags: keywords, ...(o.employees ? { organization_num_employees_ranges: [o.employees] } : {}), per_page: o.perPage ?? 25, page: 1 });
   return ((d.organizations ?? d.accounts ?? []) as any[])
     .filter((o) => o?.name && (o.website_url || o.primary_domain))
     .map((o) => ({ name: String(o.name), website: String(o.website_url || `https://${o.primary_domain}`), country: String(o.country ?? country), industry: String(o.industry ?? ''), about: String(o.short_description ?? '').slice(0, 240) }));
@@ -46,4 +46,13 @@ export async function reveal(id: string): Promise<Revealed> {
   const p = d.person;
   if (!p?.first_name) throw new Bad('Apollo found no details for that person.', 404);
   return { name: [p.first_name, p.last_name].filter(Boolean).join(' '), title: String(p.title ?? ''), email: String(p.email ?? ''), emailStatus: p.email_status === 'verified' ? 'Verified' : p.email ? 'Unverified' : 'Unavailable', linkedin: String(p.linkedin_url ?? ''), company: String(p.organization?.name ?? ''), country: String(p.country ?? p.organization?.country ?? '') };
+}
+
+/** A company's website, from its name (one credit). Only accepted when Apollo's company name matches the one asked for. */
+export async function findDomain(name: string): Promise<string> {
+  const d = await post('mixed_companies/search', { q_organization_name: name, per_page: 3, page: 1 });
+  const norm = (s: string) => s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '');
+  const want = norm(name);
+  const hit = ((d.organizations ?? d.accounts ?? []) as any[]).find((o) => o?.name && (o.primary_domain || o.website_url) && (norm(o.name) === want || (want.length >= 5 && (norm(o.name).startsWith(want) || want.startsWith(norm(o.name))))));
+  return hit ? String(hit.primary_domain || String(hit.website_url).replace(/^https?:\/\/(www\.)?/, '').split('/')[0]) : '';
 }

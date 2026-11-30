@@ -12,6 +12,18 @@ mkdirSync(out, { recursive: true });
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ');
 const text = (h) => decode(h.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
+
+// A working tool does not name the people behind the research. Names become roles, and notes that were only to-dos are dropped.
+// A working tool does not name the people behind the research. The rules that turn names into roles are in .cache/scrub-rules.cjs (kept out of git, as they name people).
+let RULES = [];
+let NAMES = /(?!)/;
+try {
+  ({ RULES, NAMES } = (await import('node:module')).createRequire(import.meta.url)('../.cache/scrub-rules.cjs'));
+} catch {
+  console.warn('No .cache/scrub-rules.cjs: names in the artifact are NOT replaced.');
+}
+const scrub = (h) => RULES.reduce((t, [re, to]) => t.replace(re, to), h);
+
 // ---------- sections ----------
 const sections = {};
 const meta = {};
@@ -23,10 +35,12 @@ for (const m of src.matchAll(/<section class="view([^"]*)" data-view="([^"]+)"[^
     html = html.replace(/<h2>Southeast Asia: partner leads<\/h2>[\s\S]*?<p class="small muted">Tier A and B come from[\s\S]*?<\/p>/, '<h2>Southeast Asia: partner leads</h2>\n      <p>The named decision-makers at the partner companies are in the <a href="#customers">Customer prospecting</a> tab, under <strong>Outreach CRM</strong>. They are private to your browser and are not part of this page.</p>');
   }
   html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+  html = scrub(html);
   meta[m[2]] = m[1].trim();
   sections[m[2]] = html;
 }
 
+for (const [k, h] of Object.entries(sections)) if (NAMES.test(h)) throw new Error('a name is still in ' + k);
 // no email addresses or LinkedIn profile links may remain
 // (a few GDP figures cite a person's public LinkedIn page as their source; that is a citation, not contact data, so only the prospecting pages are checked for profile links)
 const leaks = Object.entries(sections).flatMap(([k, h]) => [...(h.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) ?? []), ...(['customers', 'outreach'].includes(k) ? (h.match(/linkedin\.com\/in\//g) ?? []) : [])].map((x) => `${k}: ${x}`));
@@ -65,7 +79,7 @@ writeFileSync(`${out}/knowledge.json`, JSON.stringify({ sections: Object.fromEnt
 const ck = src.slice(src.indexOf('const STEP_NAMES'), src.indexOf('const LABEL'));
 const ctx = vm.createContext({});
 vm.runInContext(ck + ';this.out={STEP_NAMES,ITEMS}', ctx);
-writeFileSync(`${out}/checklist.json`, JSON.stringify(ctx.out));
+writeFileSync(`${out}/checklist.json`, scrub(JSON.stringify(ctx.out)));
 
 // ---------- css (content components only) ----------
 const css = /<style>([\s\S]*?)<\/style>/.exec(src)[1].replace(/\/\*[\s\S]*?\*\//g, '');

@@ -22,7 +22,7 @@ const STEPS: { id: string; n?: number; label: string; sub?: boolean }[] = [
   { id: 'playbook', n: 8, label: '90-day playbook' },
 ];
 const REFERENCE = [
-  { id: 'inputs', ico: '✎', label: 'Mentor and expert inputs' },
+  { id: 'inputs', ico: '✎', label: 'Expert inputs' },
   { id: 'assumptions', ico: '∴', label: 'Assumptions' },
   { id: 'questions', ico: '?', label: 'Clarification questions' },
   { id: 'checklist', ico: '✓', label: 'Checklist and progress' },

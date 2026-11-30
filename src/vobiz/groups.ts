@@ -28,3 +28,19 @@ export function recheckPlan(region: string, scope: 'partner' | 'enterprise' | 'b
   const groups = GROUPS.filter((g) => (scope === 'both' || g.kind === scope) && (depth === 'full' || g.quick));
   return (COUNTRIES[region] ?? []).flatMap((country) => groups.map((g) => ({ country, group: g.id, label: `${country}: ${g.label}` })));
 }
+
+/** Words to search Apollo with for each group, and the company size worth reaching. */
+export const APOLLO_SEARCH: Record<string, { keywords: string[]; employees: string }> = {
+  'voice-ai': { keywords: ['voice ai', 'conversational ai', 'speech recognition', 'ai voice agents'], employees: '5,2000' },
+  ccaas: { keywords: ['contact center', 'call center', 'cloud telephony', 'customer experience outsourcing'], employees: '10,20000' },
+  bfsi: { keywords: ['banking', 'fintech', 'consumer lending', 'insurance', 'digital payments'], employees: '100,100000' },
+  'real-estate': { keywords: ['real estate development', 'property'], employees: '50,100000' },
+  automotive: { keywords: ['automotive', 'car dealership', 'vehicle leasing'], employees: '50,100000' },
+  logistics: { keywords: ['logistics', 'courier', 'last mile delivery'], employees: '100,100000' },
+  healthcare: { keywords: ['hospital', 'healthcare provider'], employees: '100,100000' },
+  retail: { keywords: ['e-commerce', 'online retail', 'food delivery'], employees: '100,100000' },
+  telecom: { keywords: ['telecommunications', 'mobile operator', 'broadband'], employees: '100,100000' },
+  travel: { keywords: ['airline', 'online travel agency', 'tourism'], employees: '100,100000' },
+  utilities: { keywords: ['electric utility', 'water utility', 'energy provider'], employees: '100,100000' },
+};
+export const TARGET_PER_REGION = 200;
