@@ -8,10 +8,11 @@ import { EmailModal, LinkedInModal, WhatsAppModal } from './CrmModals';
 import CrmSetup from './CrmSetup';
 import { AddPanel, EditPanel, ImportPanel } from './Panels';
 import Recheck from './Recheck';
+import SharePanel from './SharePanel';
 import { type Account, type Row, buildRows, sameCompany, signalLine, tabOf } from './rows';
 import { trackerFile } from './tracker';
 
-type Panel = null | { t: 'import' } | { t: 'add' } | { t: 'edit' } | { t: 'recheck' } | { t: 'email'; ids: string[]; step?: string } | { t: 'linkedin'; ids: string[]; step?: string } | { t: 'whatsapp'; ids: string[] };
+type Panel = null | { t: 'share' } | { t: 'import' } | { t: 'add' } | { t: 'edit' } | { t: 'recheck' } | { t: 'email'; ids: string[]; step?: string } | { t: 'linkedin'; ids: string[]; step?: string } | { t: 'whatsapp'; ids: string[] };
 const fmt = (iso: string) => (iso ? new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
 export default function Outreach({ accounts, known }: { accounts: Account[]; known: Known }) {
@@ -179,6 +180,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
           {gmail?.connected ? <span className="pill good"><i className="dot" />Gmail connected: {gmail.email}</span> : <button className="btn sm" onClick={() => setSub('setup')}>{gmail?.configured ? 'Connect Gmail' : 'Set up Gmail'}</button>}
           {gmail?.connected && <><span className="sub">{sync ? (sync.at ? `Replies read ${sync.at}: ${sync.note}` : sync.note) : 'Reading replies…'}</span><button className="btn sm" onClick={() => syncNow()}>Sync now</button></>}
           <button className="btn sm" onClick={() => setPanel({ t: 'recheck' })}>Recheck for new customers</button>
+          <button className="btn sm" onClick={() => setPanel({ t: 'share' })}>{crm?.shareToken ? 'Sharing: on' : 'Share progress'}</button>
           <button className="btn primary" disabled={!crm} onClick={() => crm && saveFile(trackerFile(crm, all))}>Download Excel</button>
         </div>
       </div>
@@ -253,6 +255,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
       {panel?.t === 'email' && crm && <EmailModal crm={crm} gmail={gmail} ids={panel.ids} step={panel.step} onClose={() => setPanel(null)} reload={async () => void (await refresh())} goSetup={() => { setPanel(null); setSub('setup'); }} />}
       {panel?.t === 'linkedin' && crm && <LinkedInModal crm={crm} ids={panel.ids} step={panel.step} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
       {panel?.t === 'whatsapp' && crm && <WhatsAppModal crm={crm} ids={panel.ids} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
+      {panel?.t === 'share' && crm && <SharePanel token={crm.shareToken} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
       {panel?.t === 'recheck' && crm && <Recheck crm={crm} region={region} apollo={apollo} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
     </div>
   );

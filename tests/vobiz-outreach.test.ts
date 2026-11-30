@@ -166,3 +166,20 @@ describe('sending is gated by the rubric, and replies are read from Gmail', () =
     expect(r.results[0].note).toMatch(/placeholder/);
   });
 });
+
+describe('the read-only share link', () => {
+  it('opens the CRM behind it, a new link replaces the old one, and turning it off closes it', async () => {
+    const { sharedCrm } = await import('../src/crm/actions');
+    const a = (await act('share', { op: 'on' })).token as string;
+    expect(a).toMatch(/^[a-f0-9]{36}$/);
+    expect((await sharedCrm(a))?.leads.length).toBeGreaterThan(0);
+    const b = (await act('share', { op: 'on' })).token as string;
+    expect(b).not.toBe(a);
+    expect(await sharedCrm(a)).toBeNull();
+    expect(await sharedCrm(b)).not.toBeNull();
+    expect((await act('share', { op: 'off' })).token).toBeNull();
+    expect(await sharedCrm(b)).toBeNull();
+    expect(await sharedCrm('../../etc/passwd')).toBeNull();
+    expect(await sharedCrm('0'.repeat(36))).toBeNull();
+  });
+});

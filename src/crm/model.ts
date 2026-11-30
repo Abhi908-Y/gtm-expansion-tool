@@ -55,7 +55,7 @@ export type Step = { id: string; day: number; channel: 'linkedin' | 'email'; tit
 export type Settings = { senderName: string; cc: string; signature: string; whatsapp: string; approved?: boolean };
 /** An account the recheck found on the web or in Apollo. It shows in the table with a "New" tag until you dismiss it. */
 export type Found = { id: string; region: string; kind: Kind; sector: string; company: string; country: string; website: string; what?: string; signal?: string; sourceUrl?: string; quote?: string; foundAt: string; via: 'web' | 'apollo'; seen?: boolean };
-export type Crm = { v: 1; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings; found?: Found[]; dismissed?: string[]; lastCheck?: Record<string, string> };
+export type Crm = { v: 1; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings; found?: Found[]; dismissed?: string[]; lastCheck?: Record<string, string>; shareToken?: string };
 
 /** Level 1 is the first touch (LinkedIn note, LinkedIn message, first email), level 2 the follow-up, level 3 the last offer. */
 export const levelOf = (s: Step): 1 | 2 | 3 => s.level ?? (['li-connect', 'li-message', 'email-1'].includes(s.id) ? 1 : s.id === 'email-2' ? 2 : s.id === 'email-3' ? 3 : s.day <= 3 ? 1 : s.day <= 5 ? 2 : 3);

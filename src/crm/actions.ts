@@ -1,5 +1,6 @@
 // Server side of the outreach CRM. One document per workspace; every action loads it, changes it and saves it.
 // Nothing is sent without the visitor's explicit confirmation, and a lead is never emailed twice for the same step.
+import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
 import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
@@ -234,6 +235,18 @@ export async function crmAct(ws: string, action: string, b: any) {
       return { ok: true, found: fresh, checked: r.checked, dropped: r.dropped, known: r.known, apollo };
     }
 
+    case 'share': {
+      // a read-only link for showing progress: it carries no emails, phone numbers or LinkedIn links
+      if (c.shareToken) await putDoc('_shares', c.shareToken, { off: true });
+      if (b.op === 'off') c.shareToken = undefined;
+      else {
+        c.shareToken = randomBytes(18).toString('hex');
+        await putDoc('_shares', c.shareToken, { ws });
+      }
+      await save(ws, c);
+      return { ok: true, token: c.shareToken ?? null };
+    }
+
     case 'foundAdd': {
       const url = (v: unknown) => (/^https?:\/\//i.test(String(v ?? '')) ? str(v, 300) : '');
       const have = new Set((c.found ?? []).map((f) => f.id));
@@ -382,6 +395,15 @@ async function syncReplies(ws: string, c: Crm) {
   );
   if (replied || bounced) await save(ws, c);
   return { ok: true, checked: waiting.length, replied, bounced };
+}
+
+/** The CRM behind a share link, or null when the link is wrong or was turned off. */
+export async function sharedCrm(token: string): Promise<Crm | null> {
+  if (!/^[a-f0-9]{36}$/.test(token)) return null;
+  const m = await getDoc<{ ws?: string }>('_shares', token);
+  if (!m?.ws) return null;
+  const crm = await load(m.ws);
+  return crm.shareToken === token ? crm : null;
 }
 
 export { leadId };
