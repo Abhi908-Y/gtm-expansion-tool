@@ -25,16 +25,18 @@ Plan which countries a company should enter first. Give it a company, its websit
 
 Not built yet: Apollo contacts (personal phone numbers need it).
 
-### The Vobiz workspace (`/vobiz`, pinned on the home page)
+### Vobiz AI (pinned on the home page, `/vobiz`)
 
-The project's manual research, page by page in the same order as the project artifact, with the tool's own research under the matching pages ("Tool research"). Customer prospecting splits every region into **voice AI companies and channel partners** and **industries and enterprises**, each grouped by partner type or sector. The **Outreach CRM** tracks people through a day-by-day sequence:
+A standing plan for Vobiz, made from the finished example the first time you open it, then yours to change. It is an ordinary plan page: Overview, Company, Countries, Competitors, Outreach, Strategy, plus **Customer prospecting** and **Partners and channels**. Each tab has two views: **Project research** (the team's hand-written desk research, laid out as cards) and **Tool research** (the tool's own checked findings). The Ask AI assistant knows both, and can add countries, competitors and accounts for you.
 
-- **Import** Apollo CSV exports in the browser (a contacts export, plus the partner list for each company's type). People are stored in your own workspace, never in the repository.
+**Customer prospecting** splits every region into voice AI companies and channel partners, and industries and enterprises, then tracks people through a day-by-day sequence:
+
+- **Import** Apollo CSV exports in the browser. People are stored in your own workspace, never in the repository.
 - **Today** lists the steps that are due. Email goes through Gmail (send now, save as drafts, or send yourself a test). LinkedIn steps open a queue where you copy each message and press "I sent it" (LinkedIn does not allow tools to send for you). WhatsApp opens a pre-typed chat you send yourself.
 - A reply, a meeting or a "no" stops the sequence. Every action is logged, and **Download tracker (Excel)** exports people and activity.
 - Safeguards: verified emails only by default, one email per person per step, a daily cap of 400, an explicit confirmation before any send, and a reminder that the default copy names Sarvam and Bolna and quotes a calls-a-day figure that Vobiz has not yet cleared.
 
-Regenerate the page data from the artifact with `node scripts/extract-vobiz-hub.mjs <saved artifact.html>`; `scripts/research-vobiz-accounts.ts` adds accounts the tool found and verified itself.
+The light/dark switch is in the top bar. Regenerate the research data from the saved artifact with `node scripts/extract-vobiz-hub.mjs <artifact.html>`; `scripts/research-vobiz-accounts.ts` adds accounts the tool found and verified itself.
 
 ### Gmail setup (once, by the site owner)
 

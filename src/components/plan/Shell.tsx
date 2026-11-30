@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { call, type Run, type State, type Tab } from '../shared';
 import AskPanel from './AskPanel';
 import { runAutopilot, type Phase } from './autopilot';
@@ -11,17 +12,22 @@ import Overview from './Overview';
 import OutreachView from './OutreachView';
 import StrategyView from './StrategyView';
 
+const VobizCustomers = dynamic(() => import('../vobiz/VobizCustomers'), { loading: () => <p className="busy">Loading</p> });
+
 const TABS: Tab[] = ['overview', 'company', 'countries', 'competitors', 'outreach', 'strategy'];
-const LABEL: Record<Tab, string> = { overview: 'Overview', company: 'Company', countries: 'Countries', competitors: 'Competitors', outreach: 'Outreach', strategy: 'Strategy' };
+// The pinned Vobiz plan adds customer prospecting and partners, and shows the team's hand-written research beside the tool's.
+const VOBIZ_TABS: Tab[] = ['overview', 'company', 'countries', 'competitors', 'customers', 'partners', 'outreach', 'strategy'];
+const LABEL: Record<Tab, string> = { overview: 'Overview', company: 'Company', countries: 'Countries', competitors: 'Competitors', outreach: 'Outreach', strategy: 'Strategy', customers: 'Customer prospecting', partners: 'Partners and channels' };
 const SOON = ['Apollo contacts', 'Gmail drafts'];
 
-export default function Shell({ id }: { id: string }) {
+export default function Shell({ id, extra }: { id: string; extra?: Record<string, ReactNode> }) {
   const [st, setSt] = useState<State | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [phases, setPhases] = useState<Phase[]>([]);
   const [running, setRunning] = useState(false);
+  const [lens, setLens] = useState<Partial<Record<Tab, 'project' | 'tool'>>>({});
   const stop = useRef(false);
   const autoStarted = useRef(false);
 
@@ -30,7 +36,7 @@ export default function Shell({ id }: { id: string }) {
     load().catch((e) => setErr(e.message));
     const fromHash = () => {
       const h = window.location.hash.slice(1) as Tab;
-      if (TABS.includes(h)) setTab(h);
+      if (VOBIZ_TABS.includes(h)) setTab(h);
     };
     fromHash();
     window.addEventListener('hashchange', fromHash);
@@ -88,6 +94,7 @@ export default function Shell({ id }: { id: string }) {
 
   const p = st.project;
   const ro = !!p.isSample;
+  const tabs = p.isVobiz ? VOBIZ_TABS : TABS;
   const comps = st.compete.rows;
   const status: Record<Tab, string> = {
     overview: '',
@@ -96,7 +103,11 @@ export default function Shell({ id }: { id: string }) {
     competitors: comps.length && comps.every((r) => r.analysed) ? 'done' : 'ready',
     outreach: st.outreach.accounts.some((a) => a.outreach) ? 'done' : 'ready',
     strategy: Object.keys(st.strategy.playbooks).length ? 'done' : 'ready',
+    customers: '',
+    partners: '',
   };
+  const hasExtra = !!extra?.[tab];
+  const showProject = hasExtra && (lens[tab] ?? 'project') === 'project';
   const shownBusy = running ? 'Researching in the background' : busy;
   const auto = { phases, running, start, stop: () => (stop.current = true) };
   const props = { st, post, run, busy: shownBusy, ro, go, auto };
@@ -111,13 +122,13 @@ export default function Shell({ id }: { id: string }) {
         </div>
         <nav aria-label="Plan steps">
           <div className="grp">Plan</div>
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button key={t} className={tab === t ? 'on' : ''} onClick={() => go(t)} aria-current={tab === t ? 'page' : undefined}>
               <span className={`st ${status[t]}`} />{LABEL[t]}
             </button>
           ))}
-          <div className="grp">Coming next</div>
-          {SOON.map((s) => (
+          {!p.isVobiz && <div className="grp">Coming next</div>}
+          {!p.isVobiz && SOON.map((s) => (
             <button key={s} disabled><span className="st" />{s}<span className="tag">Soon</span></button>
           ))}
         </nav>
@@ -126,12 +137,25 @@ export default function Shell({ id }: { id: string }) {
       <main className="work">
         {ro && <div className="note warn">You are looking at the finished Vobiz example. <Link href="/#start">Start your own plan</Link> to run the steps yourself. You can still ask the assistant about it.</div>}
         {err && <div className="note bad" role="alert">{err}</div>}
-        {tab === 'overview' && <Overview {...props} />}
-        {tab === 'company' && <CompanyView {...props} />}
-        {tab === 'countries' && <CountriesView {...props} />}
-        {tab === 'competitors' && <CompetitorsView {...props} />}
-        {tab === 'outreach' && <OutreachView {...props} />}
-        {tab === 'strategy' && <StrategyView {...props} />}
+        {hasExtra && tab !== 'partners' && (
+          <div className="chips lens" role="tablist" aria-label="Which research">
+            <button role="tab" aria-selected={showProject} className={`chip ${showProject ? 'on' : ''}`} onClick={() => setLens({ ...lens, [tab]: 'project' })}>Project research</button>
+            <button role="tab" aria-selected={!showProject} className={`chip ${!showProject ? 'on' : ''}`} onClick={() => setLens({ ...lens, [tab]: 'tool' })}>Tool research</button>
+          </div>
+        )}
+        {(showProject || tab === 'partners') && (
+          <>
+            <div className="pagehead" style={{ marginBottom: 14 }}><div><h1>{LABEL[tab]}</h1><p className="muted">Hand-written research from the project team, with sources.</p></div></div>
+            {extra?.[tab]}
+          </>
+        )}
+        {!showProject && tab === 'overview' && <Overview {...props} />}
+        {!showProject && tab === 'company' && <CompanyView {...props} />}
+        {!showProject && tab === 'countries' && <CountriesView {...props} />}
+        {!showProject && tab === 'competitors' && <CompetitorsView {...props} />}
+        {!showProject && tab === 'outreach' && <OutreachView {...props} />}
+        {!showProject && tab === 'strategy' && <StrategyView {...props} />}
+        {tab === 'customers' && <VobizCustomers />}
       </main>
       <AskPanel st={st} post={post} run={run} busy={shownBusy} screen={LABEL[tab]} planId={id} startResearch={start} />
     </div>

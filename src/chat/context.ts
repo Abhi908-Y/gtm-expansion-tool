@@ -1,6 +1,18 @@
 // Everything the assistant is allowed to know, written as plain text from the saved plan. Pure: same plan in, same text out.
+import knowledge from '../../data/vobiz/knowledge.json';
+import toolAccounts from '../../data/vobiz/tool-accounts.json';
 import { competeView, compute, type Project } from '../store';
 import { regionFacts } from '../strategy/strategy';
+
+/** The Vobiz plan also carries the team's hand-written research and the accounts the tool verified, so the assistant can answer from both. */
+function vobizResearch(): string {
+  const L = ["\n\n# PROJECT RESEARCH (written by hand by the project team, with their own sources; the team's findings)"];
+  for (const [k, v] of Object.entries(knowledge.sections)) L.push(`\n## ${k.replace(/-/g, ' ')}`, v);
+  const tool = (toolAccounts.accounts ?? []) as { company: string; country: string; sector: string; kind: string; region: string; sourceUrl: string }[];
+  L.push("\n## Accounts the tool found and verified itself (a quote from the company's own page)");
+  for (const a of tool) L.push(`- ${a.company} (${a.country}, ${a.region}): ${a.kind === 'partner' ? 'voice AI / partner' : 'enterprise'}, ${a.sector}. Source ${a.sourceUrl}`);
+  return L.join('\n');
+}
 
 const clip = (s: unknown, n = 220) => String(s ?? '').replace(/\s+/g, ' ').slice(0, n);
 
@@ -67,5 +79,6 @@ export function chatContext(p: Project): string {
   }
 
   if (p.notes?.length) L.push('\n## Notes added by the user (treat as facts from the user)', ...p.notes.map((n) => `- ${clip(n.text, 600)}`));
-  return L.join('\n').slice(0, 45000);
+  const body = L.join('\n').slice(0, 45000);
+  return p.isVobiz ? body + vobizResearch() : body;
 }

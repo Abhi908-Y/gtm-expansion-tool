@@ -9,12 +9,18 @@
   --body: var(--font-body), Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1117; --panel: #121a22; --panel-2: #17212b; --ink: #e6edf3; --muted: #9aa9b8; --faint: #6f7f8f; --line: #23303c;
-    --accent: #2cc2ad; --accent-ink: #04231f; --accent-soft: #10302c;
-    --good: #5ad58a; --good-bg: #12301e; --info: #86adff; --info-bg: #152340; --warn: #f3b74a; --warn-bg: #33270f; --bad: #ff8f85; --bad-bg: #3a1714;
-    --shadow: none; color-scheme: dark;
+  :root:not([data-theme='light']) {
+  --bg: #0b1117; --panel: #121a22; --panel-2: #17212b; --ink: #e6edf3; --muted: #9aa9b8; --faint: #6f7f8f; --line: #23303c;
+  --accent: #2cc2ad; --accent-ink: #04231f; --accent-soft: #10302c;
+  --good: #5ad58a; --good-bg: #12301e; --info: #86adff; --info-bg: #152340; --warn: #f3b74a; --warn-bg: #33270f; --bad: #ff8f85; --bad-bg: #3a1714;
+  --shadow: none; color-scheme: dark;
   }
+}
+:root[data-theme='dark'] {
+  --bg: #0b1117; --panel: #121a22; --panel-2: #17212b; --ink: #e6edf3; --muted: #9aa9b8; --faint: #6f7f8f; --line: #23303c;
+  --accent: #2cc2ad; --accent-ink: #04231f; --accent-soft: #10302c;
+  --good: #5ad58a; --good-bg: #12301e; --info: #86adff; --info-bg: #152340; --warn: #f3b74a; --warn-bg: #33270f; --bad: #ff8f85; --bad-bg: #3a1714;
+  --shadow: none; color-scheme: dark;
 }
 * { box-sizing: border-box }
 html, body { margin: 0 }
@@ -218,3 +224,13 @@ footer.site { max-width: 1320px; margin: 0 auto; padding: 18px max(16px, 2.5vw) 
 .ask-drawer header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line) }
 .ask-drawer .msgs { flex: 1; max-height: none; min-height: 0 }
 .ask-drawer .composer { padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) }
+
+/* hand-written project research shown as cards on a plan tab */
+.research > summary { cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-family: var(--display); font-weight: 600; font-size: 15px; list-style: none }
+.research > summary::-webkit-details-marker { display: none }
+.research > summary::after { content: '▾'; color: var(--faint); margin-left: auto; padding-left: 8px }
+.research[open] > summary { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line) }
+.research-body { overflow-x: auto }
+.lens { margin: 14px 0 16px }
+.lens .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600 }
+.research-body .hb-content > :first-child, .research-body .hb-content > h2:first-child { margin-top: 0 }

@@ -36,9 +36,9 @@ export default async function Home() {
         <div className="stack">
           <section className="card" style={{ borderColor: 'var(--accent)' }}>
             <div className="card-head" style={{ marginBottom: 8 }}><span className="pill accent">Pinned</span></div>
-            <h2>Vobiz AI International Expansion Strategy</h2>
-            <p className="muted small" style={{ margin: '6px 0 14px' }}>The live Vobiz workspace: manual research and the tool’s own, side by side, for Southeast Asia, the Middle East and Europe. Target accounts are split into voice AI partners and industries, with a trackable email, LinkedIn and WhatsApp outreach plan.</p>
-            <Link href="/vobiz" className="btn primary">Open the Vobiz workspace</Link>
+            <h2>Vobiz AI</h2>
+            <p className="muted small" style={{ margin: '6px 0 14px' }}>Your standing Vobiz plan: the team’s research and the tool’s own side by side, with countries, competitors, target accounts, an outreach tracker and the 90-day plan. Ask the assistant anything about it.</p>
+            <Link href="/vobiz" className="btn primary">Open Vobiz AI</Link>
           </section>
           <section className="card" id="start">
             <h2>Start a plan</h2>

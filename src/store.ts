@@ -24,6 +24,7 @@ export type Project = {
   rubric: Rubric;
   createdAt?: string;
   isSample?: boolean;
+  isVobiz?: boolean; // the pinned Vobiz plan: made from the finished example the first time it is opened, then yours to change
   golden?: Record<string, number>;
   indicators?: Record<string, CountryData>;
   ranAt?: string;
@@ -39,10 +40,15 @@ export type Project = {
 const rid = () => randomBytes(3).toString('hex');
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'plan';
 
+export const VOBIZ_ID = 'vobiz';
+
 export async function loadProject(ws: string, id: string): Promise<Project> {
   const p = await getPlan(ws, id);
-  if (!p) throw new Bad('Plan not found', 404);
-  return p;
+  if (p) return p;
+  if (id !== VOBIZ_ID) throw new Bad('Plan not found', 404);
+  const fresh = { ...structuredClone(sampleData), id: VOBIZ_ID, isSample: false, isVobiz: true, createdAt: new Date().toISOString() } as unknown as Project;
+  await putPlan(ws, fresh);
+  return fresh;
 }
 export const saveProject = (ws: string, p: Project) => putPlan(ws, p);
 
