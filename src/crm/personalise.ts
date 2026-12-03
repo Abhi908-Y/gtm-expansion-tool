@@ -75,20 +75,21 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
     if (!note && n.length <= 110 && /^you/i.test(n) && !groundingProblem(n, facts, l, 16)) note = n;
   }
   if (!s1) return { ok: false, why };
-  const company = l.company;
-  const line = l.kind === 'partner' ? `Vobiz gives ${company} phone numbers in 130+ countries on one SIP trunk, ${OUTCOME[personaOf(l.title)]}.` : `Vobiz gives ${company} local phone numbers in 130+ countries, on telephony built to cut delays, failed connections and spam flags, ${OUTCOME[personaOf(l.title)]}.`;
+  // "your team", never the company name: a name that is an ordinary word ("Wonderful") reads wrongly as the object of "gives"
+  const line = l.kind === 'partner' ? `Vobiz gives your team phone numbers in 130+ countries on one SIP trunk, ${OUTCOME[personaOf(l.title)]}.` : `Vobiz gives your team local phone numbers in 130+ countries, on telephony built to cut delays, failed connections and spam flags, ${OUTCOME[personaOf(l.title)]}.`;
   const offer = l.kind === 'partner' ? 'Want a test account to try one number?' : 'Want a quick look at your current calling setup to see where calls get lost?';
   const hi = render('Hi {First Name},', l, s).text;
   const me = s.senderName.trim();
   const body = `${hi}\n\n${me ? `I’m ${me}, part of the GTM team at Vobiz. ` : ''}${s1}\n\n${line}\n\n${offer}\n\n${render(s.signature, l, s).text}`;
-  const subject = render(step.subject ?? '', l, s).text;
+  // the same rule for the subject: keep only the wordings that do not put the company name in
+  const subject = render((step.subject ?? '').replace(/\[\[([^\]]+)\]\]/g, (all, o: string) => { const k = o.split('|').filter((x) => !/\{company\}/i.test(x)); return k.length ? `[[${k.join('|')}]]` : all; }), l, s).text;
   const r = scoreDraft({ subject, body }, l, false);
   if (r.blocked) return { ok: false, why: `Draft rubric: ${r.blocked}` };
   // LinkedIn, in the team's flow: a short connection note with the same signal, then (once accepted) the chat ask on latency, number performance and call quality
   const first = l.firstName;
   const hook = note || s1; // the short sentence when there is one, else the email's opening (kept if the note still fits in 300)
   const connect = `Hi ${first}, I’m ${me} from the Vobiz GTM team. ${hook.replace(/[.\s]+$/, '')}. Would love to connect.`;
-  const ask = l.kind === 'partner' ? `Voice agents often lose results to latency, failed connections and weak number quality, even when the agent performs well. Would you have some time this week or next to discuss how we can solve for latency, phone number performance and call quality for ${l.company}’s voice agents?` : `Teams that call customers at scale often lose answered calls to delays, failed connections and spam-flagged numbers. Would you have some time this week or next to discuss how we can improve answer rates and call quality at ${l.company}?`;
+  const ask = l.kind === 'partner' ? `Voice agents often lose results to latency, failed connections and weak number quality, even when the agent performs well. Would you have some time this week or next to discuss how we can solve for latency, phone number performance and call quality for your voice agents?` : `Teams that call customers at scale often lose answered calls to delays, failed connections and spam-flagged numbers. Would you have some time this week or next to discuss how we can improve answer rates and call quality for your customer calls?`;
   const message = `Thanks for connecting, ${first}. ${ask}\n\nBest,\n${me}`;
   return { ok: true, subject, body, s1, connect: connect.length <= 300 ? connect : '', message };
 }
