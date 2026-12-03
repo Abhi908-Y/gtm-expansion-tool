@@ -44,7 +44,7 @@ const prompt = (l: Lead, facts: string[]) => `You write the first sentence of a 
 Write ONE sentence of 14 to 26 words, speaking to the reader as "you/your", that names something specific this company really does, or a company it works with, taken ONLY from the FACTS.
 If the FACTS name a client or partner (a bank, a telco, a platform), name it and say that work is where call connection or going into new countries matters.
 Do not mention Vobiz, "we", "our" or "us". No praise. Do not invent any name, number, product or claim. If the FACTS are thin, say in plain words what the company sells.
-Also write "note": the same point as one short clause of 8 to 16 words under 110 characters, for a LinkedIn connection request (same rules, no "you build" filler).
+Also write "note": the same point as ONE complete sentence of 8 to 16 words under 110 characters that starts with "Your" or "You", for a LinkedIn connection request (same rules).
 Return {"s1":"","note":""}.
 
 COMPANY: ${l.company}
@@ -72,7 +72,7 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
     why = t ? groundingProblem(t, facts, l) : 'No sentence came back';
     if (!why) s1 = t;
     const n = clean(r?.note);
-    if (!note && n.length <= 110 && !groundingProblem(n, facts, l, 16)) note = n;
+    if (!note && n.length <= 110 && /^you/i.test(n) && !groundingProblem(n, facts, l, 16)) note = n;
   }
   if (!s1) return { ok: false, why };
   const company = l.company;
@@ -86,7 +86,8 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
   if (r.blocked) return { ok: false, why: `Draft rubric: ${r.blocked}` };
   // LinkedIn, in the team's flow: a short connection note with the same signal, then (once accepted) the chat ask on latency, number performance and call quality
   const first = l.firstName;
-  const connect = note && me ? `Hi ${first}, I’m ${me} from the Vobiz GTM team. ${note.replace(/[.\s]+$/, '')}. Would love to connect.` : '';
+  const hook = note || s1; // the short sentence when there is one, else the email's opening (kept if the note still fits in 300)
+  const connect = `Hi ${first}, I’m ${me} from the Vobiz GTM team. ${hook.replace(/[.\s]+$/, '')}. Would love to connect.`;
   const ask = l.kind === 'partner' ? `Voice agents often lose results to latency, failed connections and weak number quality, even when the agent performs well. Would you have some time this week or next to discuss how we can solve for latency, phone number performance and call quality for ${l.company}’s voice agents?` : `Teams that call customers at scale often lose answered calls to delays, failed connections and spam-flagged numbers. Would you have some time this week or next to discuss how we can improve answer rates and call quality at ${l.company}?`;
   const message = `Thanks for connecting, ${first}. ${ask}\n\nBest,\n${me}`;
   return { ok: true, subject, body, s1, connect: connect.length <= 300 ? connect : '', message };
