@@ -62,7 +62,7 @@ describe('levels and stage tabs', () => {
 
 describe('the draft rubric', () => {
   const good = { subject: 'wiz.ai call path', body: 'Hi Dana,\n\nI was reading about WIZ.AI: voice agents for banks, telcos and insurers. Vobiz gives you local numbers in 130+ countries on one SIP trunk.\n\nWant a test account to try one number?\n\nBest,\nSam\n\nIf this is not relevant, just tell me and I will not write again.' };
-  it('passes a short, personal, approved email with one ask and an opt-out', () => {
+  it('passes a short, personal, approved email with one ask', () => {
     const r = scoreDraft(good, person(), true);
     expect(r.score).toBe(100);
     expect(r.blocked).toBe('');

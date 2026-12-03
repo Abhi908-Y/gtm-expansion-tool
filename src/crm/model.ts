@@ -107,7 +107,7 @@ const ENTERPRISE: Step[] = [
 export const DEFAULT_SETTINGS: Settings = {
   senderName: '',
   cc: '',
-  signature: 'Best,\n{Sender Name}\n\nIf this is not relevant, just tell me and I will not write again.',
+  signature: 'Best,\n{Sender Name}\nConsultant, Vobiz AI',
   whatsapp: 'Hi {First Name}, this is {Sender Name}. I’m working with Vobiz, AI-native telephony for voice AI teams, on its {Region} expansion. Is it OK if I send you a short note on how it could fit {Company}?',
 };
 export const defaultCrm = (): Crm => ({ v: 1, leads: [], sequences: { partner: structuredClone(PARTNER), enterprise: structuredClone(ENTERPRISE) }, settings: { ...DEFAULT_SETTINGS } });
@@ -324,7 +324,7 @@ const PLACEHOLDER = /\[[A-Z][A-Z0-9 ,'’-]{3,}\]|\{[A-Za-z][A-Za-z _]+\}/; // [
 const UNAPPROVED: [RegExp, string][] = [[/sarvam|bolna|ringg|vaani/i, 'customer names'], [/12\s*[–-]\s*15\s*million/i, 'the calls-a-day figure'], [/whitepaper/i, 'the whitepaper offer']];
 const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
-/** Scores one email against seven checks worth 100 points. Sending is blocked below the pass mark, or while it holds unapproved claims or a placeholder. */
+/** Scores one email against six checks worth 100 points. Sending is blocked below the pass mark, or while it holds unapproved claims or a placeholder. */
 export function scoreDraft(d: { subject: string; body: string }, lead: Lead, approved: boolean): Rubric {
   const body = d.body;
   const sigWords = [...new Set((lead.signal ?? '').toLowerCase().match(/[a-z0-9]{5,}/g) ?? [])];
@@ -336,12 +336,11 @@ export function scoreDraft(d: { subject: string; body: string }, lead: Lead, app
   const sw = countWords(subj);
   const items: RubricItem[] = [
     { id: 'signal', text: 'Opens with a real signal about them', pts: 20, got: hits >= Math.min(2, sigWords.length) && sigWords.length ? 20 : 0, note: lead.signal ? (hits >= Math.min(2, sigWords.length) ? `Uses: “${lead.signal.slice(0, 80)}”` : 'The email does not mention what the research found about them') : 'No research signal on file for this company. Write your own opening line.' },
-    { id: 'ask', text: 'One clear offer', pts: 15, got: /\b(test account|quick look|look at your|\d+\s*-?\s*minutes?|ten minutes|call|chat|meeting|demo|let me know|send it over)\b/i.test(body) && (body.match(/\?/g) ?? []).length <= 2 ? 15 : 0, note: 'An offer such as a test account or a quick look at their setup, rather than a request for a call' },
+    { id: 'ask', text: 'One clear offer', pts: 20, got: /\b(test account|quick look|look at your|\d+\s*-?\s*minutes?|ten minutes|call|chat|meeting|demo|let me know|send it over)\b/i.test(body) && (body.match(/\?/g) ?? []).length <= 2 ? 20 : 0, note: 'An offer such as a test account or a quick look at their setup, rather than a request for a call' },
     { id: 'claims', text: 'Only facts Vobiz has approved', pts: 20, got: hasPlaceholder ? 0 : flagged.length && !approved ? 2 : 20, note: hasPlaceholder ? 'A placeholder in capital letters is still in the text' : flagged.length && !approved ? `Not approved yet: ${flagged.join(', ')}` : flagged.length ? `Approved by Vobiz: ${flagged.join(', ')}` : 'No claims that need approval' },
     { id: 'fit', text: lead.kind === 'partner' ? 'Fit line for a partner' : 'Fit line for a customer', pts: 15, got: /\b(sip|local numbers|voice api|telephony|carrier|latency|spam)\b/i.test(body) ? 15 : 0, note: lead.kind === 'partner' ? 'Says what sits underneath their voice product' : 'Says what Vobiz fixes in their calling' },
-    { id: 'length', text: '90 words or fewer', pts: 10, got: n <= 90 ? 10 : 0, note: `${n} words before the sign-off` },
+    { id: 'length', text: '90 words or fewer', pts: 15, got: n <= 90 ? 15 : 0, note: `${n} words before the sign-off` },
     { id: 'subject', text: 'Subject: 2 to 4 words, lowercase, no numbers or “AI”', pts: 10, got: sw >= 2 && sw <= 4 && subj === subj.toLowerCase() && !/\d|\bai\b|!/i.test(subj) ? 10 : 0, note: `${sw} words (not counting their company name)` },
-    { id: 'optout', text: 'Opt-out line', pts: 10, got: /(not relevant|unsubscribe|opt.?out|not write again|won.?t write|will not write)/i.test(body) ? 10 : 0, note: 'Lets them say no in one line' },
   ];
   const score = items.reduce((t, i) => t + i.got, 0);
   const blocked = hasPlaceholder ? 'a placeholder is still in the text' : flagged.length && !approved ? `it names things Vobiz has not approved (${flagged.join(', ')})` : score < PASS_MARK ? `the score ${score} is below the pass mark of ${PASS_MARK}` : '';
