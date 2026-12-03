@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reveal, searchCompanies, searchPeople } from '../src/vobiz/apollo';
+import { pickPeople, reveal, searchCompanies, searchPeople } from '../src/vobiz/apollo';
 
 const calls: string[] = [];
 beforeEach(() => {
@@ -40,5 +40,13 @@ describe('Apollo', () => {
   it('does nothing without a key', async () => {
     delete process.env.APOLLO_API_KEY;
     await expect(searchPeople('a.com', 'partner')).rejects.toThrow(/not connected/);
+  });
+});
+
+describe('pickPeople', () => {
+  it('takes different jobs before a second founder, and people with an email first', () => {
+    const p = (title: string, hasEmail = true) => ({ title, hasEmail });
+    const got = pickPeople([p('Co-founder'), p('Founder & CEO'), p('CTO'), p('Head of Product'), p('Head of Partnerships'), p('VP Product', false)], 4).map((x) => x.title);
+    expect(got).toEqual(['Co-founder', 'CTO', 'Head of Product', 'Head of Partnerships']);
   });
 });

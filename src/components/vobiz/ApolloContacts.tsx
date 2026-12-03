@@ -69,7 +69,7 @@ export default function ApolloContacts({ rows, onClose, reload }: { rows: Row[];
           {' '}It will use <b>up to {most} Apollo credits</b>: one per email{noSite ? `, plus one for each of the ${noSite} that have no website on file` : ''}.
         </div>
         <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
-          <label className="small muted">People per company<select value={per} onChange={(e) => setPer(Number(e.target.value))} disabled={running}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></select></label>
+          <label className="small muted">People per company<select value={per} onChange={(e) => setPer(Number(e.target.value))} disabled={running}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option><option value={4}>4</option></select></label>
           <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} disabled={running} />Also companies that already have a contact</label>
         </div>
         <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} disabled={running} /><span><b>I allow this to use my Apollo credits</b> (up to {most}). Nothing is emailed: it only adds people to the list.</span></label>

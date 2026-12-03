@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
 import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
-import { apolloOn, askAssistant, findDomain, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
+import { apolloOn, askAssistant, findDomain, pickPeople, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
 import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
 import { geminiJson } from '../research/gemini';
 import { APOLLO_SEARCH, COUNTRIES, GROUPS } from '../vobiz/groups';
@@ -252,7 +252,7 @@ export async function crmAct(ws: string, action: string, b: any) {
       // For each company: find the people we sell to (free), then get the email of up to "per" of them (uses Apollo credits).
       // Several companies per request, saved once. The browser asks the user to allow this before it starts.
       if (!apolloOn()) throw new Bad('Apollo is not connected on this site yet.', 503);
-      const per = Math.min(Math.max(Number(b.per) || 2, 1), 3);
+      const per = Math.min(Math.max(Number(b.per) || 2, 1), 4);
       const list = (Array.isArray(b.companies) ? b.companies : []).slice(0, 6) as any[];
       const results: { company: string; added: number; note: string }[] = [];
       const fresh: Lead[] = [];
@@ -271,7 +271,7 @@ export async function crmAct(ws: string, action: string, b: any) {
             }
             if (!domain) return void (out.note = 'No website found for this company');
             const kind = isKind(x?.kind) ? x.kind : 'partner';
-            const people = (await searchPeople(domain, kind)).sort((p, q) => Number(q.hasEmail) - Number(p.hasEmail)).slice(0, per);
+            const people = pickPeople(await searchPeople(domain, kind), per);
             if (!people.length) return void (out.note = 'Apollo has nobody with the titles we sell to');
             for (const p of people) {
               credits++;

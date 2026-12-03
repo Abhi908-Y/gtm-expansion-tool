@@ -8,8 +8,21 @@ export const apolloOn = () => !!process.env.APOLLO_API_KEY;
 
 export const TITLES: Record<'partner' | 'enterprise', string[]> = {
   partner: ['CEO', 'Chief Executive Officer', 'Founder', 'Co-founder', 'CTO', 'Chief Technology Officer', 'COO', 'Chief Operating Officer', 'Managing Director', 'Head of Product', 'VP Product', 'Head of Partnerships', 'Director of Engineering'],
-  enterprise: ['Chief Operating Officer', 'Head of Operations', 'VP Operations', 'Head of Customer Experience', 'Head of Customer Service', 'Head of Collections', 'Head of Digital', 'CTO'],
+  enterprise: ['Chief Operating Officer', 'Head of Operations', 'VP Operations', 'Head of Customer Experience', 'Head of Customer Service', 'Head of Collections', 'Head of Digital', 'CTO', 'Chief Technology Officer', 'Chief Digital Officer', 'Head of Product', 'CEO', 'Founder'],
 };
+
+/** Picks n people with different jobs first (leader, technology, product, operations), so four contacts are not four founders. */
+export function pickPeople<T extends { title: string; hasEmail: boolean }>(people: T[], n: number): T[] {
+  const job = (t: string) => (/found|\bceo\b|chief exec|managing director|owner|president/i.test(t) ? 0 : /\bcto\b|tech|engineer|\bai\b|data|digital/i.test(t) ? 1 : /product/i.test(t) ? 2 : 3);
+  const sorted = [...people].sort((a, b) => Number(b.hasEmail) - Number(a.hasEmail));
+  const out: T[] = [];
+  for (const j of [0, 1, 2, 3]) {
+    const p = sorted.find((x) => job(x.title) === j && !out.includes(x));
+    if (p) out.push(p);
+  }
+  for (const p of sorted) if (out.length < n && !out.includes(p)) out.push(p);
+  return out.slice(0, n);
+}
 
 async function post(path: string, params: Record<string, string | number | string[]>): Promise<any> {
   if (!apolloOn()) throw new Bad('Apollo is not connected on this site yet. Add APOLLO_API_KEY.', 503);
@@ -35,7 +48,7 @@ export async function searchCompanies(country: string, keywords: string[], o: { 
 export type ApolloPerson = { id: string; firstName: string; title: string; hasEmail: boolean };
 /** People at a company with the titles we sell to. Free: it returns names and titles, not emails. */
 export async function searchPeople(domain: string, kind: 'partner' | 'enterprise'): Promise<ApolloPerson[]> {
-  const d = await post('mixed_people/api_search', { q_organization_domains_list: [domain], person_titles: TITLES[kind], per_page: 6, page: 1 });
+  const d = await post('mixed_people/api_search', { q_organization_domains_list: [domain], person_titles: TITLES[kind], per_page: 12, page: 1 });
   return ((d.people ?? []) as any[]).filter((p) => p?.id && p.first_name).map((p) => ({ id: String(p.id), firstName: String(p.first_name), title: String(p.title ?? ''), hasEmail: p.has_email !== false }));
 }
 
