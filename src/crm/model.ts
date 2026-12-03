@@ -107,7 +107,7 @@ const ENTERPRISE: Step[] = [
 export const DEFAULT_SETTINGS: Settings = {
   senderName: '',
   cc: '',
-  signature: 'Best,\n{Sender Name}\nConsultant, Vobiz AI',
+  signature: 'Best,\n{Sender Name}\nConsultant, Vobiz AI\nvobiz.ai',
   whatsapp: 'Hi {First Name}, this is {Sender Name}. I’m working with Vobiz, AI-native telephony for voice AI teams, on its {Region} expansion. Is it OK if I send you a short note on how it could fit {Company}?',
 };
 export const defaultCrm = (): Crm => ({ v: 1, leads: [], sequences: { partner: structuredClone(PARTNER), enterprise: structuredClone(ENTERPRISE) }, settings: { ...DEFAULT_SETTINGS } });
