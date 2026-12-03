@@ -6,7 +6,8 @@ import { Bad } from '../errors';
 import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
 import { apolloOn, askAssistant, findDomain, pickPeople, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
 import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
-import { geminiJson } from '../research/gemini';
+import { geminiConfigured, geminiJson } from '../research/gemini';
+import { draftFor } from './personalise';
 import { APOLLO_SEARCH, COUNTRIES, GROUPS } from '../vobiz/groups';
 import { type Crm, type Found, type Kind, type Lead, type LogEntry, type Settings, type Step, RUNNING, STAGES, DEFAULT_SETTINGS, defaultCrm, emptyLead, leadId, render, scoreDraft, skipReason, unknownTokens } from './model';
 
@@ -210,6 +211,35 @@ export async function crmAct(ws: string, action: string, b: any) {
       else (l.drafts ??= {})[step] = { subject: str(b.subject, 200), body };
       await save(ws, c);
       return { ok: true };
+    }
+
+    case 'draftBatch': {
+      // Writes each person's first email from their company's signals (a few people per request; the browser or a script loops). Edits the person made are kept.
+      const bad = geminiConfigured();
+      if (bad) throw new Bad(bad, 503);
+      const list = pick(c, ids(b.ids).slice(0, 8));
+      const results: { id: string; name: string; status: 'drafted' | 'skipped'; note: string }[] = [];
+      await Promise.all(
+        list.map(async (l) => {
+          const r = { id: l.id, name: l.name, status: 'skipped' as 'drafted' | 'skipped', note: '' };
+          results.push(r);
+          const step = c.sequences[l.kind].find((s) => s.id === 'email-1');
+          if (!step) return void (r.note = 'No first email step');
+          if (!l.email) return void (r.note = 'No email address');
+          if (l.done[step.id]) return void (r.note = 'Already sent');
+          if (l.drafts?.[step.id] && b.overwrite !== true) return void (r.note = 'Already has a draft');
+          try {
+            const d = await draftFor(c, l, step, c.settings);
+            if (!d.ok) return void (r.note = d.why);
+            (l.drafts ??= {})[step.id] = { subject: d.subject, body: d.body };
+            r.status = 'drafted';
+          } catch (e) {
+            r.note = e instanceof Error ? e.message.slice(0, 120) : 'Could not write it';
+          }
+        }),
+      );
+      if (results.some((r) => r.status === 'drafted')) await save(ws, c);
+      return { ok: true, drafted: results.filter((r) => r.status === 'drafted').length, results };
     }
 
     case 'sync':
