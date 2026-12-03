@@ -59,6 +59,7 @@ export type Drafted = { ok: true; subject: string; body: string; s1: string; con
 
 /** Writes this person's first email. Not usable (and nothing saved) when the opening is not grounded or the rubric would block it. */
 export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promise<Drafted> {
+  if (!s.senderName.trim()) return { ok: false, why: 'Your name is not set in Settings, so the sign-off would be blank' };
   const facts = factsFor(c, l);
   if (!facts.length) return { ok: false, why: 'No facts about this company to write from' };
   let s1 = '';

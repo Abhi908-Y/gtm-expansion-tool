@@ -319,7 +319,7 @@ export function skipReason(l: Lead, step: Step | undefined, s: Settings, o: { al
 export type RubricItem = { id: string; text: string; pts: number; got: number; note: string };
 export type Rubric = { score: number; items: RubricItem[]; blocked: string };
 export const PASS_MARK = 80;
-const PLACEHOLDER = /\[[A-Z][A-Z0-9 ,'’-]{3,}\]/;
+const PLACEHOLDER = /\[[A-Z][A-Z0-9 ,'’-]{3,}\]|\{[A-Za-z][A-Za-z _]+\}/; // [CAPITALS] or an unfilled {Token}
 // Things Vobiz has not yet cleared for outreach (project notes): naming customers, a calls-a-day figure, the whitepaper.
 const UNAPPROVED: [RegExp, string][] = [[/sarvam|bolna|ringg|vaani/i, 'customer names'], [/12\s*[–-]\s*15\s*million/i, 'the calls-a-day figure'], [/whitepaper/i, 'the whitepaper offer']];
 const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;

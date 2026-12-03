@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let reply: unknown = { s1: '' };
 vi.mock('../src/research/gemini', () => ({ geminiJson: async () => reply, geminiConfigured: () => null }));
 
-import { defaultCrm, emptyLead } from '../src/crm/model';
+import { defaultCrm, emptyLead, scoreDraft } from '../src/crm/model';
 import { draftFor, factsFor, groundingProblem, personaOf } from '../src/crm/personalise';
 
 const NOW = '2026-12-03T10:00:00Z';
@@ -39,6 +39,11 @@ describe('personalised first emails', () => {
     expect(d.body).toMatch(/130\+ countries on one SIP trunk, so you add a country without rebuilding your call path\./);
     expect(d.body).toMatch(/Want a test account to try one number\?/);
     expect(d.subject).toMatch(/call path|lag on live calls|where your latency hides/);
+  });
+  it('writes nothing while the sender name is empty, and the rubric blocks a leftover {Token}', async () => {
+    reply = { s1: 'Your conversational platform already runs for Telkomsel and Bank Mandiri, so every new market adds a carrier to line up.' };
+    expect(await draftFor(crm, lead(), step, { ...crm.settings, senderName: '' })).toMatchObject({ ok: false });
+    expect(scoreDraft({ subject: 'kata call path', body: 'Hi Dana,\n\nBest,\n{Sender Name}' }, lead(), false).blocked).toMatch(/placeholder/);
   });
   it('writes nothing when the model’s sentence names something that is not in the facts', async () => {
     reply = { s1: 'Your conversational platform already runs for Telkomsel and Grab, so every new market adds a carrier to line up.' };
