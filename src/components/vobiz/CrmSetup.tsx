@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { COPY_WARNING, type Crm, type Kind, KIND_LABEL, type Step, defaultCrm, emptyLead, render } from '@/crm/model';
+import { COPY_WARNING, type Crm, type Kind, KIND_LABEL, type Step, defaultCrm, emptyLead, needsApproval, render } from '@/crm/model';
 import { Dictate } from '../Mic';
 import { type Gmail, crmApi } from './api';
 
@@ -79,7 +79,7 @@ export default function CrmSetup({ crm, gmail, reload, flag }: { crm: Crm; gmail
       <section className="card">
         <h2>Outreach sequence</h2>
         <p className="muted small" style={{ margin: '4px 0 10px' }}>The steps run by day: day 1 is when you start someone’s sequence. Email steps go out through Gmail from the campaign screen; LinkedIn steps are shown for you to send. Fields you can use: <code>{FIELDS}</code></p>
-        <div className="note warn small" style={{ marginBottom: 10 }}>{COPY_WARNING}</div>
+        {needsApproval(JSON.stringify(crm.sequences)) && <div className="note warn small" style={{ marginBottom: 10 }}>{COPY_WARNING}</div>}
         <div className="chips crm-regions" style={{ marginBottom: 10 }}>
           {(['partner', 'enterprise'] as Kind[]).map((k) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>)}
         </div>

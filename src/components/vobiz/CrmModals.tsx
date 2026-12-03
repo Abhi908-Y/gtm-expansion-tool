@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { COPY_WARNING, type Crm, type Lead, RUNNING, render, skipReason } from '@/crm/model';
+import { COPY_WARNING, type Crm, type Lead, RUNNING, needsApproval, render, skipReason } from '@/crm/model';
 import { type Gmail, crmApi } from './api';
 
 const Box = ({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) => (
@@ -94,7 +94,7 @@ export function EmailModal({ crm, gmail, ids, step: first, onClose, reload, goSe
           {/\{[A-Za-z ]+\}/.test(prev.subject + prev.body) && <div className="note bad small" style={{ marginTop: 6 }}>Something in this message has no value yet (a field in curly brackets). Fill in your name in Settings.</div>}
         </div>
       )}
-      <div className="note warn small">{COPY_WARNING}</div>
+      {prev && needsApproval(prev.subject + prev.body) && <div className="note warn small">{COPY_WARNING}</div>}
       {caution && <div className="note warn small">Some people are in the UAE or Europe, where rules on unsolicited business email differ (the project notes say a lawyer should confirm). Check before you send to them.</div>}
       <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
         {([['send', 'Send now'], ['draft', 'Save as Gmail drafts'], ['test', 'Send a test to myself']] as const).map(([m, label]) => <label key={m} className="row small" style={{ gap: 6 }}><input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />{label}</label>)}

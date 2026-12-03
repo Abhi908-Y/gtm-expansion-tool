@@ -28,7 +28,7 @@ vi.mock('../src/vobiz/discover', async (orig) => {
 vi.mock('../src/research/gemini', async (orig) => ({ ...(await orig<typeof import('../src/research/gemini')>()), geminiJson: async () => ({ companies: [{ company: 'Verbex.ai', website: 'verbex.ai', about: 'Voice AI platform' }, { company: 'WIZ.AI', website: 'wiz.ai' }] }) }));
 
 import { crmAct } from '../src/crm/actions';
-import { type Crm, connectedLevel, defaultCrm, emptyLead, levelDate, levelOf, scoreDraft, stageTab } from '../src/crm/model';
+import { type Crm, connectedLevel, defaultCrm, emptyLead, levelDate, levelOf, render, scoreDraft, stageTab } from '../src/crm/model';
 import { trackerFile, TRACKER_HEAD } from '../src/components/vobiz/tracker';
 import { buildRows, type Account } from '../src/components/vobiz/rows';
 import { recheckPlan } from '../src/vobiz/groups';
@@ -61,11 +61,26 @@ describe('levels and stage tabs', () => {
 });
 
 describe('the draft rubric', () => {
-  const good = { subject: 'Dana and Vobiz: voice outcomes', body: 'Hi Dana,\n\nI was reading about WIZ.AI: voice agents for banks, telcos and insurers. Vobiz is telephony (local numbers, SIP trunks and voice APIs) built for voice agents.\n\nWould you have 20 minutes in the next two weeks?\n\nBest,\nSam\n\nIf this is not relevant, just tell me and I will not write again.' };
+  const good = { subject: 'wiz.ai call path', body: 'Hi Dana,\n\nI was reading about WIZ.AI: voice agents for banks, telcos and insurers. Vobiz gives you local numbers in 130+ countries on one SIP trunk.\n\nWant a test account to try one number?\n\nBest,\nSam\n\nIf this is not relevant, just tell me and I will not write again.' };
   it('passes a short, personal, approved email with one ask and an opt-out', () => {
     const r = scoreDraft(good, person(), true);
     expect(r.score).toBe(100);
     expect(r.blocked).toBe('');
+  });
+  it('the default emails pass the rubric as written, with no approval needed, and the subject wording rotates between people', () => {
+    const st = defaultCrm().settings;
+    const subjects = new Set<string>();
+    for (const kind of ['partner', 'enterprise'] as const)
+      for (const step of seqs[kind].filter((s) => s.channel === 'email')) {
+        for (let i = 0; i < 6; i++) {
+          const p = person({ kind, name: `Person Number${'abcdefg'[i]} Smith`, email: `p${i}@kata.example`, company: 'Kata Voice' });
+          const d = { subject: render(step.subject ?? '', p, st).text, body: render(`${step.body}\n\n${st.signature}`, p, { ...st, senderName: 'Sam' }).text };
+          const r = scoreDraft(d, p, false);
+          expect(r.blocked, `${kind} ${step.id}: ${d.subject}`).toBe('');
+          if (step.id === 'email-1') subjects.add(d.subject);
+        }
+      }
+    expect(subjects.size).toBeGreaterThan(3);
   });
   it('blocks customer names and the calls-a-day figure until Vobiz has approved them', () => {
     const d = { ...good, body: good.body + '\nWe power 12–15 million calls a day for Sarvam and Bolna.' };
@@ -76,7 +91,7 @@ describe('the draft rubric', () => {
     expect(scoreDraft({ ...good, body: good.body + ' [RATE CARD TO CONFIRM]' }, person(), true).blocked).toMatch(/placeholder/);
     const none = scoreDraft(good, person({ signal: undefined }), true);
     expect(none.items.find((i) => i.id === 'signal')!.got).toBe(0);
-    const long = scoreDraft({ subject: 'one two three four five six seven eight nine', body: good.body + ' word'.repeat(130) }, person(), true);
+    const long = scoreDraft({ subject: 'Better AI voice outcomes for 2027', body: good.body.replace('\n\nBest,', ' word'.repeat(100) + '\n\nBest,') }, person(), true);
     expect(long.items.find((i) => i.id === 'length')!.got).toBe(0);
     expect(long.items.find((i) => i.id === 'subject')!.got).toBe(0);
     expect(long.blocked).toMatch(/below the pass mark|^$/);
@@ -150,6 +165,8 @@ describe('sending is gated by the rubric, and replies are read from Gmail', () =
   };
   it('refuses to send copy that names customers until it is approved, then sends, and reads the reply', async () => {
     const l = await seed();
+    // the default copy makes no claims that need approval; this edit names customers, which does
+    await act('saveDraft', { id: l.id, step: 'email-1', subject: 'wiz.ai call path', body: 'Hi Dana,\n\nI was reading about WIZ.AI: voice agents for banks, telcos and insurers. Sarvam and Bolna run their calls on Vobiz telephony. Want a test account to try one number?\n\nBest,\nSam Seller\n\nIf this is not relevant, just tell me and I will not write again.' });
     const blocked = await act('send', { ids: [l.id], step: 'email-1', mode: 'send', confirm: true });
     expect(blocked.results[0].note).toMatch(/Blocked by the draft rubric/);
     expect(sent).toHaveLength(0);
