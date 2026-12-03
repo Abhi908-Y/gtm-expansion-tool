@@ -30,10 +30,10 @@ export function factsFor(c: Crm, l: Lead): string[] {
 }
 
 /** The opening may use only names, numbers and words that appear in the facts. Returns why it is not usable, or ''. */
-export function groundingProblem(s1: string, facts: string[], l: Lead): string {
+export function groundingProblem(s1: string, facts: string[], l: Lead, max = 30): string {
   const hay = `${facts.join(' ')} ${l.company} ${l.country} ${l.title ?? ''}`.toLowerCase();
   const words = s1.trim().split(/\s+/);
-  if (words.length < 8 || words.length > 30) return `${words.length} words`;
+  if (words.length < 8 || words.length > max) return `${words.length} words`;
   if (/\b(vobiz|we|our|us)\b|https?:|www\./i.test(s1)) return 'talks about us or links somewhere';
   for (const m of s1.matchAll(/\b[A-Z][A-Za-z0-9&.'-]{2,}\b/g)) if (m.index! > 0 && !hay.includes(m[0].toLowerCase())) return `names "${m[0]}", which is not in our facts`;
   for (const m of s1.matchAll(/\d[\d.,]*/g)) if (!hay.includes(m[0])) return `uses the number ${m[0]}, which is not in our facts`;
@@ -44,7 +44,8 @@ const prompt = (l: Lead, facts: string[]) => `You write the first sentence of a 
 Write ONE sentence of 14 to 26 words, speaking to the reader as "you/your", that names something specific this company really does, or a company it works with, taken ONLY from the FACTS.
 If the FACTS name a client or partner (a bank, a telco, a platform), name it and say that work is where call connection or going into new countries matters.
 Do not mention Vobiz, "we", "our" or "us". No praise. Do not invent any name, number, product or claim. If the FACTS are thin, say in plain words what the company sells.
-Return {"s1":""}.
+Also write "note": the same point as one short clause of 8 to 16 words under 110 characters, for a LinkedIn connection request (same rules, no "you build" filler).
+Return {"s1":"","note":""}.
 
 COMPANY: ${l.company}
 COUNTRY: ${l.country}
@@ -53,27 +54,39 @@ READER: ${l.title ?? 'a senior person'}
 FACTS:
 ${facts.map((f) => `- ${f}`).join('\n')}`;
 
-export type Drafted = { ok: true; subject: string; body: string; s1: string } | { ok: false; why: string };
+/** `connect` and `message` are the LinkedIn connection note and the message after it is accepted; '' when no usable note came back. */
+export type Drafted = { ok: true; subject: string; body: string; s1: string; connect: string; message: string } | { ok: false; why: string };
 
 /** Writes this person's first email. Not usable (and nothing saved) when the opening is not grounded or the rubric would block it. */
 export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promise<Drafted> {
   const facts = factsFor(c, l);
   if (!facts.length) return { ok: false, why: 'No facts about this company to write from' };
   let s1 = '';
+  let note = '';
   let why = '';
+  const clean = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
   for (let i = 0; i < 2 && !s1; i++) {
-    const r = (await geminiJson(prompt(l, facts))) as { s1?: unknown };
-    const t = typeof r?.s1 === 'string' ? r.s1.trim().replace(/\s+/g, ' ') : '';
+    const r = (await geminiJson(prompt(l, facts))) as { s1?: unknown; note?: unknown };
+    const t = clean(r?.s1);
     why = t ? groundingProblem(t, facts, l) : 'No sentence came back';
     if (!why) s1 = t;
+    const n = clean(r?.note);
+    if (!note && n.length <= 110 && !groundingProblem(n, facts, l, 16)) note = n;
   }
   if (!s1) return { ok: false, why };
   const company = l.company;
   const line = l.kind === 'partner' ? `Vobiz gives ${company} phone numbers in 130+ countries on one SIP trunk, ${OUTCOME[personaOf(l.title)]}.` : `Vobiz gives ${company} local phone numbers in 130+ countries, on telephony built to cut delays, failed connections and spam flags, ${OUTCOME[personaOf(l.title)]}.`;
   const offer = l.kind === 'partner' ? 'Want a test account to try one number?' : 'Want a quick look at your current calling setup to see where calls get lost?';
   const hi = render('Hi {First Name},', l, s).text;
-  const body = `${hi}\n\n${s1}\n\n${line}\n\n${offer}\n\n${render(s.signature, l, s).text}`;
+  const me = s.senderName.trim();
+  const body = `${hi}\n\n${me ? `I’m ${me}, part of the GTM team at Vobiz. ` : ''}${s1}\n\n${line}\n\n${offer}\n\n${render(s.signature, l, s).text}`;
   const subject = render(step.subject ?? '', l, s).text;
   const r = scoreDraft({ subject, body }, l, false);
-  return r.blocked ? { ok: false, why: `Draft rubric: ${r.blocked}` } : { ok: true, subject, body, s1 };
+  if (r.blocked) return { ok: false, why: `Draft rubric: ${r.blocked}` };
+  // LinkedIn, in the team's flow: a short connection note with the same signal, then (once accepted) the chat ask on latency, number performance and call quality
+  const first = l.firstName;
+  const connect = note && me ? `Hi ${first}, I’m ${me} from the Vobiz GTM team. ${note.replace(/[.\s]+$/, '')}. Would love to connect.` : '';
+  const ask = l.kind === 'partner' ? `Voice agents often lose results to latency, failed connections and weak number quality, even when the agent performs well. Would you have some time this week or next to discuss how we can solve for latency, phone number performance and call quality for ${l.company}’s voice agents?` : `Teams that call customers at scale often lose answered calls to delays, failed connections and spam-flagged numbers. Would you have some time this week or next to discuss how we can improve answer rates and call quality at ${l.company}?`;
+  const message = `Thanks for connecting, ${first}. ${ask}\n\nBest,\n${me}`;
+  return { ok: true, subject, body, s1, connect: connect.length <= 300 ? connect : '', message };
 }

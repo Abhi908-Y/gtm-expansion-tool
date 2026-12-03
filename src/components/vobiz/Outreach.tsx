@@ -230,7 +230,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
             <div className="crm-bar" role="region" aria-label="Actions for the selected people">
               <b>{selRows.length} {selRows.length === 1 ? 'company' : 'companies'} selected</b><span className="sub">{ids.length} {ids.length === 1 ? 'person' : 'people'}</span>
               <button className="btn sm primary" disabled={busy || !apollo} title={apollo ? '' : 'Add your Apollo key first'} onClick={() => setPanel({ t: 'apollo' })}>Get contacts through Apollo…</button>
-              <button className="btn sm primary" disabled={busy || !ids.length} title="Writes each person’s first email from what we know about their company. You can edit any of them before sending." onClick={() => act(async () => {
+              <button className="btn sm primary" disabled={busy || !ids.length} title="Writes each person’s first email, LinkedIn connection note and LinkedIn message from what we know about their company. You can edit any of them before sending." onClick={() => act(async () => {
                 setMsg('Writing…');
                 let n = 0;
                 const why: Record<string, number> = {};
@@ -240,8 +240,8 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
                   for (const x of r.results) if (x.status === 'skipped') why[x.note] = (why[x.note] ?? 0) + 1;
                   setMsg(`Writing… ${Math.min(i + 6, ids.length)} of ${ids.length}`);
                 }
-                setMsg(`${n} emails written from company signals. ${Object.entries(why).map(([k, v]) => `${v}: ${k}`).join('; ')}. Open a company to read or edit its email.`);
-              })}>Write emails from signals</button>
+                setMsg(`${n} people’s emails and LinkedIn messages written from company signals. ${Object.entries(why).map(([k, v]) => `${v}: ${k}`).join('; ')}. Open a company to read or edit them.`);
+              })}>Write from signals</button>
               <button className="btn sm" disabled={busy || !ids.length} onClick={() => act(() => crmApi('start', { ids, date: today }))}>Start sequence (day 1 = today)</button>
               <button className="btn sm" disabled={busy || !ids.length} onClick={() => setPanel({ t: 'email', ids })}>Send email…</button>
               <button className="btn sm" disabled={busy || !ids.length} onClick={() => setPanel({ t: 'linkedin', ids })}>LinkedIn messages…</button>

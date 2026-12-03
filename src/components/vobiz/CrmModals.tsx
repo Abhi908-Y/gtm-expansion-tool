@@ -126,7 +126,8 @@ export function LinkedInModal({ crm, ids, step: first, onClose, reload }: { crm:
   const noLink = leads.filter((l) => !l.linkedin).length;
   const cur = queue[0];
   const s = cur && crm.sequences[cur.kind].find((x) => x.id === step);
-  const text = cur && s ? render(s.body, cur, crm.settings) : null;
+  const mine = cur?.drafts?.[step]?.body; // the signal-based message written for this person, when there is one
+  const text = cur && s ? (mine ? { text: mine, missing: [] as string[] } : render(s.body, cur, crm.settings)) : null;
   const limit = s && /connection/i.test(s.title) ? 300 : 0;
   const total = leads.filter((l) => l.linkedin).length;
 

@@ -29,11 +29,13 @@ describe('personalised first emails', () => {
     expect(groundingProblem('Too short.', facts, l)).toMatch(/words/);
   });
   it('writes one email that names the client, keeps the team’s structure and passes the rubric without approval', async () => {
-    reply = { s1: 'Your conversational platform already runs for Telkomsel and Bank Mandiri, so every new market adds a carrier to line up.' };
+    reply = { s1: 'Your conversational platform already runs for Telkomsel and Bank Mandiri, so every new market adds a carrier to line up.', note: 'Your conversational AI platform serving Telkomsel and Bank Mandiri across Indonesia' };
     const d = await draftFor(crm, lead(), step, { ...crm.settings, senderName: 'Sam' });
     expect(d.ok).toBe(true);
     if (!d.ok) return;
-    expect(d.body).toMatch(/^Hi Dana,\n\nYour conversational platform already runs for Telkomsel and Bank Mandiri/);
+    expect(d.body).toMatch(/^Hi Dana,\n\nI’m Sam, part of the GTM team at Vobiz\. Your conversational platform already runs for Telkomsel and Bank Mandiri/);
+    expect(d.connect).toBe('Hi Dana, I’m Sam from the Vobiz GTM team. Your conversational AI platform serving Telkomsel and Bank Mandiri across Indonesia. Would love to connect.');
+    expect(d.message).toMatch(/^Thanks for connecting, Dana\. .*latency, phone number performance and call quality for Kata\.ai’s voice agents\?\n\nBest,\nSam$/s);
     expect(d.body).toMatch(/130\+ countries on one SIP trunk, so you add a country without rebuilding your call path\./);
     expect(d.body).toMatch(/Want a test account to try one number\?/);
     expect(d.subject).toMatch(/call path|lag on live calls|where your latency hides/);

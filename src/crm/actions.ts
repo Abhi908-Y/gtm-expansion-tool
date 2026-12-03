@@ -225,13 +225,19 @@ export async function crmAct(ws: string, action: string, b: any) {
           results.push(r);
           const step = c.sequences[l.kind].find((s) => s.id === 'email-1');
           if (!step) return void (r.note = 'No first email step');
-          if (!l.email) return void (r.note = 'No email address');
-          if (l.done[step.id]) return void (r.note = 'Already sent');
-          if (l.drafts?.[step.id] && b.overwrite !== true) return void (r.note = 'Already has a draft');
+          // each of email 1, the LinkedIn note and the LinkedIn message is written only when that step exists, can be sent to this person, is not done, and has no draft of theirs yet
+          const want = (id: string, can: unknown) => !!can && c.sequences[l.kind].some((s) => s.id === id) && !l.done[id] && (!l.drafts?.[id] || b.overwrite === true);
+          const wEmail = want('email-1', l.email);
+          const wConnect = want('li-connect', l.linkedin);
+          const wMessage = want('li-message', l.linkedin);
+          if (!wEmail && !wConnect && !wMessage) return void (r.note = !l.email && !l.linkedin ? 'No email address or LinkedIn link' : 'Already sent or already has drafts');
           try {
             const d = await draftFor(c, l, step, c.settings);
             if (!d.ok) return void (r.note = d.why);
-            (l.drafts ??= {})[step.id] = { subject: d.subject, body: d.body };
+            const put = (id: string, subject: string, body: string) => void ((l.drafts ??= {})[id] = { subject, body });
+            if (wEmail) put(step.id, d.subject, d.body);
+            if (wConnect && d.connect) put('li-connect', '', d.connect);
+            if (wMessage) put('li-message', '', d.message);
             r.status = 'drafted';
           } catch (e) {
             r.note = e instanceof Error ? e.message.slice(0, 120) : 'Could not write it';
