@@ -65,6 +65,7 @@ export default function CrmSetup({ crm, gmail, reload, flag }: { crm: Crm; gmail
         <h2>Sender and sign-off</h2>
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', marginTop: 8 }}>
           <div className="field"><label htmlFor="sn">Your name (replaces {'{Sender Name}'})</label><Dictate id="sn" value={s.senderName} onChange={(v) => setS({ ...s, senderName: v })} placeholder="Abhishek Yadav" /></div>
+          <div className="field"><label htmlFor="from">Send from <span className="faint">(optional: your Opus AI address)</span></label><input id="from" value={s.from ?? ''} onChange={(e) => setS({ ...s, from: e.target.value })} placeholder="abhishek.yadav@opusai.com" /><div className="faint small">Gmail only uses it if it is added under Settings, Accounts, “Send mail as” and verified. Otherwise mail goes from the connected address.</div></div>
           <div className="field"><label htmlFor="cc">CC every email to <span className="faint">(optional)</span></label><input id="cc" value={s.cc} onChange={(e) => setS({ ...s, cc: e.target.value })} placeholder="A colleague to copy on every email" /></div>
         </div>
         <div className="field"><label htmlFor="sig">Sign-off, added to every email</label><Dictate multiline rows={4} id="sig" value={s.signature} onChange={(v) => setS({ ...s, signature: v })} /></div>

@@ -78,7 +78,7 @@ export function EmailModal({ crm, gmail, ids, step: first, onClose, reload, goSe
       ) : !connected ? (
         <div className="note warn small">Connect your Gmail first. The tool can only create drafts and send; it cannot read your mail.<div style={{ marginTop: 8 }}><a className="btn sm primary" href="/api/google/start?plan=vobiz-hub">Connect Gmail</a></div></div>
       ) : (
-        <p className="small muted">Sending from <b>{gmail?.email}</b>{crm.settings.cc ? <> · copying <b>{crm.settings.cc}</b></> : ''}. Each email is personalised and goes out one at a time. Nothing is sent until you press the button below.</p>
+        <p className="small muted">Sending from <b>{crm.settings.from || gmail?.email}</b>{crm.settings.cc ? <> · copying <b>{crm.settings.cc}</b></> : ''}. Each email is personalised and goes out one at a time. Nothing is sent until you press the button below.</p>
       )}
       <label className="small muted">Step<select value={step} onChange={(e) => setStep(e.target.value)}>{options.map((o) => <option key={o.id} value={o.id}>Day {o.day}: {o.title}</option>)}</select></label>
       <div className="note info small">

@@ -184,8 +184,9 @@ export async function crmAct(ws: string, action: string, b: any) {
     }
 
     case 'settings': {
-      const s: Settings = { senderName: str(b.senderName, 80).replace(/[\r\n]/g, ' '), cc: str(b.cc, 200), signature: str(b.signature, 800) || DEFAULT_SETTINGS.signature, whatsapp: str(b.whatsapp, 800) || DEFAULT_SETTINGS.whatsapp, approved: b.approved === true };
+      const s: Settings = { senderName: str(b.senderName, 80).replace(/[\r\n]/g, ' '), cc: str(b.cc, 200), from: str(b.from, 200).trim(), signature: str(b.signature, 800) || DEFAULT_SETTINGS.signature, whatsapp: str(b.whatsapp, 800) || DEFAULT_SETTINGS.whatsapp, approved: b.approved === true };
       if (s.cc && !validEmail(s.cc)) throw new Bad('The CC address is not a valid email.');
+      if (s.from && !validEmail(s.from)) throw new Bad('The send-from address is not a valid email.');
       c.settings = s;
       await save(ws, c);
       return { ok: true };
@@ -390,7 +391,7 @@ async function send(ws: string, c: Crm, b: any) {
       const rub = scoreDraft({ subject: subject.text, body: text.text }, l, c.settings.approved === true);
       if (mode === 'send' && rub.blocked) r.note = 'Blocked by the draft rubric: ' + rub.blocked;
       else try {
-        const raw = buildRaw({ to: mode === 'test' ? own : l.email!, cc: mode === 'send' ? cc || null : null, subject: (mode === 'test' ? '[TEST] ' : '') + subject.text, body: text.text });
+        const raw = buildRaw({ to: mode === 'test' ? own : l.email!, cc: mode === 'send' ? cc || null : null, from: c.settings.from || null, fromName: senderName, subject: (mode === 'test' ? '[TEST] ' : '') + subject.text, body: text.text });
         if (mode === 'draft') await createDraft(at, raw);
         const sent = mode === 'draft' ? null : await sendRaw(at, raw);
         r.status = mode === 'test' ? 'test' : mode === 'draft' ? 'draft' : 'sent';

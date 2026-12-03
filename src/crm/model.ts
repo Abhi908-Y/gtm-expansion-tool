@@ -52,7 +52,7 @@ export type Lead = {
 };
 
 export type Step = { id: string; day: number; channel: 'linkedin' | 'email'; title: string; subject?: string; body: string; level?: 1 | 2 | 3 };
-export type Settings = { senderName: string; cc: string; signature: string; whatsapp: string; approved?: boolean };
+export type Settings = { senderName: string; cc: string; from?: string; signature: string; whatsapp: string; approved?: boolean };
 /** An account the recheck found on the web or in Apollo. It shows in the table with a "New" tag until you dismiss it. */
 export type Found = { id: string; region: string; kind: Kind; sector: string; company: string; country: string; website: string; what?: string; signal?: string; sourceUrl?: string; quote?: string; foundAt: string; via: 'web' | 'apollo' | 'apollo-ai'; seen?: boolean };
 export type Crm = { v: 1; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings; found?: Found[]; dismissed?: string[]; lastCheck?: Record<string, string>; shareToken?: string };

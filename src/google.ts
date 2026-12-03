@@ -63,10 +63,13 @@ const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 export const validEmail = (s: unknown): s is string => typeof s === 'string' && EMAIL.test(s);
 
 /** A plain-text RFC 2822 message, base64url as the Gmail API wants it. The subject is encoded, so it cannot inject headers. */
-export function buildRaw({ to, cc, subject, body }: { to?: string | null; cc?: string | null; subject: string; body: string }): string {
+export function buildRaw({ to, cc, from, fromName, subject, body }: { to?: string | null; cc?: string | null; from?: string | null; fromName?: string; subject: string; body: string }): string {
   if (to && !validEmail(to)) throw new Bad('That is not a valid email address');
   if (cc && !validEmail(cc)) throw new Bad('That is not a valid CC address');
-  const head = [to ? `To: ${to}` : '', cc ? `Cc: ${cc}` : '', `Subject: =?UTF-8?B?${Buffer.from(subject.replace(/[\r\n]+/g, ' '), 'utf8').toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64'].filter(Boolean).join('\r\n');
+  if (from && !validEmail(from)) throw new Bad('That is not a valid send-from address');
+  const name = (fromName ?? '').replace(/[^A-Za-z0-9 .'-]/g, '').trim(); // plain letters only, so the name cannot add headers
+  // Gmail only keeps this address if it is set up under Settings > Accounts > "Send mail as"; otherwise it sends from the connected address
+  const head = [from ? `From: ${name ? `"${name}" <${from}>` : from}` : '', to ? `To: ${to}` : '', cc ? `Cc: ${cc}` : '', `Subject: =?UTF-8?B?${Buffer.from(subject.replace(/[\r\n]+/g, ' '), 'utf8').toString('base64')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64'].filter(Boolean).join('\r\n');
   const b64 = Buffer.from(body.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
   return Buffer.from(`${head}\r\n\r\n${b64}`, 'utf8').toString('base64url');
 }

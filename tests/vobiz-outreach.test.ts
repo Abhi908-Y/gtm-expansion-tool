@@ -260,3 +260,13 @@ describe('Apollo in bulk', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('sending from a second address', () => {
+  it('puts a clean From header on the message, and refuses an invalid or header-injecting one', async () => {
+    const { buildRaw } = await import('../src/google');
+    const text = (raw: string) => Buffer.from(raw, 'base64url').toString('utf8');
+    expect(text(buildRaw({ to: 'a@b.co', from: 'abhishek.yadav@opusai.com', fromName: 'Abhishek <x>\r\nBcc: z@z.co', subject: 's', body: 'b' }))).toMatch(/^From: "Abhishek xBcc zz.co" <abhishek.yadav@opusai.com>\r\nTo: a@b.co/);
+    expect(text(buildRaw({ to: 'a@b.co', subject: 's', body: 'b' }))).not.toMatch(/From:/);
+    expect(() => buildRaw({ to: 'a@b.co', from: 'x@y.co\r\nBcc: z@z.co', subject: 's', body: 'b' })).toThrow();
+  });
+});
