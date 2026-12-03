@@ -179,6 +179,9 @@ describe('sending is gated by the rubric, and replies are read from Gmail', () =
     // no reply yet
     threads[thread] = [{ id: 'a', internalDate: String(Date.now()), snippet: 'sent', payload: { headers: [{ name: 'From', value: 'Sam <me@example.com>' }] } }];
     expect((await act('sync')).replied).toBe(0);
+    // an out-of-office note is not an answer
+    threads[thread].push({ id: 'o', internalDate: String(Date.now() + 500), snippet: 'I am away until Monday', payload: { headers: [{ name: 'From', value: 'Dana <dana@wizai.example>' }, { name: 'Subject', value: 'Automatic reply: wiz.ai call path' }] } });
+    expect((await act('sync')).replied).toBe(0);
     // they answer
     threads[thread].push({ id: 'b', internalDate: String(Date.now() + 1000), snippet: 'Thanks, open to a call. Send rate cards?', payload: { headers: [{ name: 'From', value: 'Dana <dana@wizai.example>' }] } });
     const r = await act('sync');

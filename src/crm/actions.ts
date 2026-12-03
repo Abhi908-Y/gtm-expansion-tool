@@ -417,7 +417,9 @@ async function send(ws: string, c: Crm, b: any) {
 async function syncReplies(ws: string, c: Crm) {
   const at = await accessFor(ws);
   const own = (await gmailStatus(ws)).email.toLowerCase();
-  const waiting = c.leads.filter((l) => !l.reply && !l.bounced && ['new', 'contacted'].includes(l.stage) && Object.values(l.done).some((d) => d.thread)).slice(0, 150);
+  const lastSent = (l: Lead) => Math.max(...Object.values(l.done).filter((d) => d.thread).map((d) => Date.parse(d.at)));
+  // newest sends first: they are the ones likely to have an answer; 400 threads is about 30 seconds of checking
+  const waiting = c.leads.filter((l) => !l.reply && !l.bounced && ['new', 'contacted'].includes(l.stage) && Object.values(l.done).some((d) => d.thread)).sort((a, b) => lastSent(b) - lastSent(a)).slice(0, 400);
   let replied = 0;
   let bounced = 0;
   const queue = [...waiting];
@@ -430,7 +432,9 @@ async function syncReplies(ws: string, c: Crm) {
           const msgs = await getThread(at, t);
           const other = msgs.find((m) => {
             const from = (m.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '').toLowerCase();
-            return from && !from.includes(own) && Number(m.internalDate ?? 0) > sentAt;
+            const subject = m.payload?.headers?.find((h) => h.name.toLowerCase() === 'subject')?.value ?? '';
+            const auto = /^(automatic reply|auto-?reply|out of office|autosvar|abwesenheit)|out of office|undeliverable/i.test(subject) && !/mailer-daemon|postmaster/.test(from); // an out-of-office note is not an answer
+            return from && !from.includes(own) && !auto && Number(m.internalDate ?? 0) > sentAt;
           });
           if (!other) continue;
           const from = (other.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '').toLowerCase();
