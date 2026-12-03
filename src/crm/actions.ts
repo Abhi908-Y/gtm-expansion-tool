@@ -454,7 +454,9 @@ async function send(ws: string, c: Crm, b: any) {
 /** Reads the Gmail threads of emails this tool sent, and records who answered. It looks at those threads only, never at the rest of the mailbox. */
 async function syncReplies(ws: string, c: Crm) {
   const at = await accessFor(ws);
-  const own = (await gmailStatus(ws)).email.toLowerCase();
+  // an empty address would make every message count as ours, so no reply or bounce would ever be found: ask Google when it was not saved
+  const own = ((await gmailStatus(ws)).email || (await profileEmail(at).catch(() => ''))).toLowerCase();
+  if (!own) throw new Bad('Could not read your Gmail address, so replies cannot be told apart from your own mail. Disconnect and connect Gmail again.', 502);
   const lastSent = (l: Lead) => Math.max(...Object.values(l.done).filter((d) => d.thread).map((d) => Date.parse(d.at)));
   // newest sends first: they are the ones likely to have an answer; 400 threads is about 30 seconds of checking
   const waiting = c.leads.filter((l) => !l.reply && !l.bounced && ['new', 'contacted'].includes(l.stage) && Object.values(l.done).some((d) => d.thread)).sort((a, b) => lastSent(b) - lastSent(a)).slice(0, 400);
