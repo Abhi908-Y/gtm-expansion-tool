@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
-import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, sendRaw, validEmail } from '../google';
+import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, profileEmail, sendRaw, validEmail } from '../google';
 import { apolloOn, askAssistant, findDomain, pickPeople, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
 import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
 import { geminiConfigured, geminiJson } from '../research/gemini';
@@ -410,7 +410,9 @@ async function send(ws: string, c: Crm, b: any) {
   if (mode === 'send' && sentToday + leads.length > DAILY_CAP) throw new Bad(`That would pass the daily limit of ${DAILY_CAP} emails (${sentToday} already sent today). Send fewer, or wait until tomorrow.`);
 
   const at = await accessFor(ws);
-  const own = (await gmailStatus(ws)).email;
+  // the address saved when Gmail was connected; if that read failed then, ask Google again and show its reason
+  let own = (await gmailStatus(ws)).email;
+  if (mode === 'test' && !validEmail(own)) own = await profileEmail(at).catch((e: Error) => { throw new Bad(`Gmail would not give your address: ${e.message}`, 502); });
   if (mode === 'test' && !validEmail(own)) throw new Bad('Could not read your Gmail address. Connect Gmail again.');
 
   const results: { id: string; name: string; status: 'sent' | 'draft' | 'test' | 'skipped' | 'failed'; note: string }[] = [];
