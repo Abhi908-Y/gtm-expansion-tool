@@ -5,6 +5,7 @@ import { sharedCrm } from '@/crm/actions';
 import { REGIONS, STAGE_TABS, connectedLevel, levelDate } from '@/crm/model';
 import { allAccounts } from '@/vobiz/accounts';
 import sections from '../../../../../data/vobiz/sections.json';
+import Live from '@/components/vobiz/Live';
 import '@/components/vobiz/hub.css';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: 'Vobiz AI International Expansion Str
 const label = Object.fromEntries(STAGE_TABS.map((t) => [t.id, t.label]));
 const fmt = (iso: string) => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
-/** A read-only progress page for someone you share the link with. It shows companies and where each stands, the contact’s name and job title, never emails, phone numbers or LinkedIn links. */
+/** A read-only progress page for someone you share the link with. It shows companies and where each stands, each contact with their job title, email and LinkedIn; never phone numbers. */
 export default async function Shared({ params }: { params: Promise<{ token: string }> }) {
   const crm = await sharedCrm((await params).token);
   if (!crm) notFound();
@@ -25,7 +26,8 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
     <main className="landing" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px max(16px, 3vw) 60px' }}>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <span className="pill good">Shared view · read only{updated ? ` · updated ${new Date(updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span>
-        <span className="muted small">Contacts show name and job title only: no emails, phone numbers or LinkedIn links.</span>
+        <Live />
+        <span className="muted small">Updates by itself as the work happens. Phone numbers are not shown.</span>
       </div>
       <h1 style={{ margin: '12px 0 4px', fontSize: 30 }}>Vobiz AI International Expansion Strategy</h1>
       <p className="muted" style={{ marginBottom: 18 }}>Where outreach stands in each region, and the 90-day plan it follows.</p>
@@ -68,7 +70,7 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
                     return (
                       <tr key={x.key}>
                         <td><b>{x.company}</b><div className="muted small">{x.country}</div></td>
-                        <td>{l ? <><b>{l.name}</b><div className="muted small">{l.title}</div></> : <span className="muted">–</span>}</td>
+                        <td>{l ? <><b>{l.name}</b><div className="muted small">{l.title}</div>{l.email && <div className="muted small">{l.email}</div>}{l.linkedin?.startsWith('https://') && <div className="small"><a href={l.linkedin} target="_blank" rel="noreferrer noopener">LinkedIn</a></div>}</> : <span className="muted">–</span>}</td>
                         <td>{x.kind === 'partner' ? 'Partner' : 'Customer'}</td>
                         <td>{x.sector}</td>
                         <td>{label[tabOf(x, crm)]}</td>
