@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Vobiz AI International Expansion Str
 const label = Object.fromEntries(STAGE_TABS.map((t) => [t.id, t.label]));
 const fmt = (iso: string) => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
-/** A read-only progress page for someone you share the link with. It shows companies and where each stands, never emails, phone numbers, LinkedIn links or names. */
+/** A read-only progress page for someone you share the link with. It shows companies and where each stands, the contact’s name and job title, never emails, phone numbers or LinkedIn links. */
 export default async function Shared({ params }: { params: Promise<{ token: string }> }) {
   const crm = await sharedCrm((await params).token);
   if (!crm) notFound();
@@ -25,7 +25,7 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
     <main className="landing" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px max(16px, 3vw) 60px' }}>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <span className="pill good">Shared view · read only{updated ? ` · updated ${new Date(updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span>
-        <span className="muted small">No emails, phone numbers, LinkedIn links or names are shown here.</span>
+        <span className="muted small">Contacts show name and job title only: no emails, phone numbers or LinkedIn links.</span>
       </div>
       <h1 style={{ margin: '12px 0 4px', fontSize: 30 }}>Vobiz AI International Expansion Strategy</h1>
       <p className="muted" style={{ marginBottom: 18 }}>Where outreach stands in each region, and the 90-day plan it follows.</p>
@@ -59,8 +59,8 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
             <h2 style={{ marginBottom: 2 }}>{r}</h2>
             <p className="muted small" style={{ marginBottom: 10 }}>{rows.length} target accounts: partners who resell or build on Vobiz, and customers who call at scale.</p>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ minWidth: 760 }}>
-                <thead><tr><th>Company</th><th>Type</th><th>Sector</th><th>Stage</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>Reply</th></tr></thead>
+              <table style={{ minWidth: 900 }}>
+                <thead><tr><th>Company</th><th>Contact</th><th>Type</th><th>Sector</th><th>Stage</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>Reply</th></tr></thead>
                 <tbody>
                   {[...rows].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'partner' ? -1 : 1) || a.company.localeCompare(b.company)).map((x) => {
                     const l = x.lead;
@@ -68,6 +68,7 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
                     return (
                       <tr key={x.key}>
                         <td><b>{x.company}</b><div className="muted small">{x.country}</div></td>
+                        <td>{l ? <><b>{l.name}</b><div className="muted small">{l.title}</div></> : <span className="muted">–</span>}</td>
                         <td>{x.kind === 'partner' ? 'Partner' : 'Customer'}</td>
                         <td>{x.sector}</td>
                         <td>{label[tabOf(x, crm)]}</td>

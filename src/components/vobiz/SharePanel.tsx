@@ -33,7 +33,7 @@ export default function SharePanel({ token, onClose, reload }: { token?: string;
     <div className="crm-modal" role="dialog" aria-modal="true" aria-label="Share progress">
       <div className="crm-box">
         <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 17 }}>Share your progress</h2><button className="btn sm ghost" onClick={onClose} aria-label="Close">✕</button></div>
-        <p className="muted small">A link anyone can open without signing in. It shows the funnel for each region, every company with its stage and the dates of levels 1 to 3, and the 90-day playbook. It never shows emails, phone numbers, LinkedIn links or people’s names, and it cannot change anything. It updates as you work.</p>
+        <p className="muted small">A link anyone can open without signing in. It shows the funnel for each region, every company and contact (name and job title) with their stage and the dates of levels 1 to 3, and the 90-day playbook. It never shows emails, phone numbers or LinkedIn links, and it cannot change anything. It updates as you work.</p>
         {url ? (
           <>
             <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" style={{ width: '100%' }} />
