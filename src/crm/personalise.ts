@@ -41,7 +41,8 @@ export function groundingProblem(s1: string, facts: string[], l: Lead, max = 30)
 }
 
 const prompt = (l: Lead, facts: string[]) => `You write the first sentence of a cold email from a student who is helping Vobiz, which sells phone numbers and SIP telephony to voice-AI and calling teams.
-Write ONE sentence of 14 to 26 words, speaking to the reader as "you/your", that names something specific this company really does, or a company it works with, taken ONLY from the FACTS.
+This sentence shows in the inbox preview next to the subject, so it must make the reader curious enough to open it: a short pointed question or a sharp, concrete observation, not a polite introduction.
+Write ONE sentence of 12 to 24 words, speaking to the reader as "you/your", that names something specific this company really does, or a company it works with, taken ONLY from the FACTS.
 If the FACTS name a client or partner (a bank, a telco, a platform), name it and say that work is where call connection or going into new countries matters.
 Do not mention Vobiz, "we", "our" or "us". No praise. Do not invent any name, number, product or claim. If the FACTS are thin, say in plain words what the company sells.
 Also write "note": the same point as ONE complete sentence of 8 to 16 words under 110 characters that starts with "Your" or "You", for a LinkedIn connection request (same rules).
@@ -80,7 +81,8 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
   const offer = l.kind === 'partner' ? 'Want a test account to try one number?' : 'Want a quick look at your current calling setup to see where calls get lost?';
   const hi = render('Hi {First Name},', l, s).text;
   const me = s.senderName.trim();
-  const body = `${hi}\n\n${me ? `I’m ${me}, part of the GTM team at Vobiz. ` : ''}${s1}\n\n${line}\n\n${offer}\n\n${render(s.signature, l, s).text}`;
+  // no "I'm X from Vobiz" opener: the first sentence is what the inbox preview shows, and the signature says who is writing
+  const body = `${hi}\n\n${s1}\n\n${line}\n\n${offer}\n\n${render(s.signature, l, s).text}`;
   // the same rule for the subject: keep only the wordings that do not put the company name in
   const subject = render((step.subject ?? '').replace(/\[\[([^\]]+)\]\]/g, (all, o: string) => { const k = o.split('|').filter((x) => !/\{company\}/i.test(x)); return k.length ? `[[${k.join('|')}]]` : all; }), l, s).text;
   const r = scoreDraft({ subject, body }, l, false);

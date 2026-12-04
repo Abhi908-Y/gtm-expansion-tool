@@ -53,8 +53,18 @@ describe('Gmail message', () => {
     expect(msg).toMatch(/^To: ann@acme\.com\r\n/);
     const subject = /Subject: =\?UTF-8\?B\?(.+?)\?=/.exec(msg)![1];
     expect(Buffer.from(subject, 'base64').toString('utf8')).toBe('Héllo — Series B');
-    const body = msg.split('\r\n\r\n')[1].replace(/\r\n/g, '');
-    expect(Buffer.from(body, 'base64').toString('utf8')).toBe('Hi Ann,\r\nLine two');
+    const [, plain, html] = msg.split(/--=_vobiz_\w+/).map((p) => Buffer.from(p.split('\r\n\r\n')[1]?.replace(/\r\n/g, '') ?? '', 'base64').toString('utf8'));
+    expect(plain).toBe('Hi Ann,\r\nLine two');
+    expect(html).toContain('Hi Ann,<br>Line two');
+  });
+  it('keeps a long paragraph as one paragraph: HTML has no breaks in it, the plain part wraps only the reversible way', () => {
+    const para = 'Your platform already runs for Telkomsel and Bank Mandiri, so every new market adds a carrier to line up and a call path to rebuild.';
+    const msg = decode(buildRaw({ to: 'ann@acme.com', subject: 'x', body: `Hi Ann,\n\n${para}\n\nBest,\nSam` }));
+    const [, plain, html] = msg.split(/--=_vobiz_\w+/).map((p) => Buffer.from(p.split('\r\n\r\n')[1]?.replace(/\r\n/g, '') ?? '', 'base64').toString('utf8'));
+    expect(html).toContain(`<p style="margin:0 0 14px">${para}</p>`);
+    expect(msg).toMatch(/format=flowed/);
+    expect(plain.split('\r\n').slice(2, -3).every((l) => l.length <= 72)).toBe(true);
+    expect(plain.replace(/ \r\n/g, ' ')).toContain(para);
   });
   it('can make a draft with no recipient, and refuses bad addresses and header injection', () => {
     expect(decode(buildRaw({ subject: 'x', body: 'y' }))).not.toMatch(/^To:/);
