@@ -414,6 +414,8 @@ async function send(ws: string, c: Crm, b: any) {
   let own = (await gmailStatus(ws)).email;
   if (mode === 'test' && !validEmail(own)) own = await profileEmail(at).catch((e: Error) => { throw new Bad(`Gmail would not give your address: ${e.message}`, 502); });
   if (mode === 'test' && !validEmail(own)) throw new Bad('Could not read your Gmail address. Connect Gmail again.');
+  // a test goes to you, or (b.to) to the CC person saved in Settings, e.g. the teammate who checks the format; never to anyone else
+  const target = mode === 'test' && validEmail(cc) && String(b.to ?? '').toLowerCase() === cc.toLowerCase() ? cc : own;
 
   const results: { id: string; name: string; status: 'sent' | 'draft' | 'test' | 'skipped' | 'failed'; note: string }[] = [];
   for (const l of mode === 'test' ? leads.slice(0, 1) : leads) {
@@ -429,11 +431,11 @@ async function send(ws: string, c: Crm, b: any) {
       const rub = scoreDraft({ subject: subject.text, body: text.text }, l, c.settings.approved === true);
       if (mode === 'send' && rub.blocked) r.note = 'Blocked by the draft rubric: ' + rub.blocked;
       else try {
-        const raw = buildRaw({ to: mode === 'test' ? own : l.email!, cc: mode === 'send' ? cc || null : null, from: c.settings.from || null, fromName: senderName, subject: (mode === 'test' ? '[TEST] ' : '') + subject.text, body: text.text });
+        const raw = buildRaw({ to: mode === 'test' ? target : l.email!, cc: mode === 'send' ? cc || null : null, from: c.settings.from || null, fromName: senderName, subject: (mode === 'test' && target === own ? '[TEST] ' : '') + subject.text, body: text.text });
         if (mode === 'draft') await createDraft(at, raw);
         const sent = mode === 'draft' ? null : await sendRaw(at, raw);
         r.status = mode === 'test' ? 'test' : mode === 'draft' ? 'draft' : 'sent';
-        r.note = mode === 'test' ? `Sent to ${own}` : mode === 'draft' ? 'Draft created in Gmail' : 'Sent';
+        r.note = mode === 'test' ? `Sent to ${target}` : mode === 'draft' ? 'Draft created in Gmail' : 'Sent';
         if (mode !== 'test') {
           l.done[step.id] = { at: new Date().toISOString(), how: mode === 'send' ? 'sent' : 'draft', ref: sent?.id, thread: sent?.thread };
           l.startedAt ??= today();
