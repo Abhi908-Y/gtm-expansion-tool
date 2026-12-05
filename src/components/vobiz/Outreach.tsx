@@ -41,9 +41,13 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const [sync, setSync] = useState<{ at: string; note: string } | null>(null);
   const syncing = useRef(false);
 
+  const [loadedAt, setLoadedAt] = useState('');
+  const idle = useRef(true); // false while a request or a panel is open, so the 5-minute reload never replaces what you are working on
+
   const refresh = useCallback(async () => {
     const r = await crmApi('load');
     setCrm(r.crm);
+    setLoadedAt(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
     setGmail(r.gmail);
     setApollo(!!r.apollo);
     return r as { crm: Crm; gmail: Gmail };
@@ -75,7 +79,12 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
       setSub('setup');
       history.replaceState(null, '', `${window.location.pathname}#customers`);
     }
-    const t = setInterval(() => document.visibilityState === 'visible' && syncNow(true), 5 * 60 * 1000);
+    // every 5 minutes while the tab is open: reload the list (changes made elsewhere, such as a teammate or another browser), then read replies
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (idle.current) refresh().catch(() => {});
+      syncNow(true);
+    }, 5 * 60 * 1000);
     return () => {
       clearInterval(t);
     };
@@ -115,6 +124,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const onLinkedIn = people.filter((r) => reachedOn(r.lead!, crm!.sequences, 'linkedin')).length;
   const onEmail = people.filter((r) => reachedOn(r.lead!, crm!.sequences, 'email')).length;
 
+  idle.current = !busy && !panel && !open;
   const selRows = regionRows.filter((r) => sel.has(r.key));
   const ids = selRows.flatMap((r) => (r.lead ? [r.lead.id] : []));
   const allOn = rows.length > 0 && rows.every((r) => sel.has(r.key));
@@ -182,6 +192,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
           <h1 className="h1">Outreach CRM</h1>
         </div>
         <div className="row">
+          {loadedAt && <span className="sub">● Live · updated {loadedAt}, refreshes every 5 min</span>}
           {gmail?.connected ? <span className="pill good"><i className="dot" />Gmail connected: {gmail.email}</span> : <button className="btn sm" onClick={() => setSub('setup')}>{gmail?.configured ? 'Connect Gmail' : 'Set up Gmail'}</button>}
           {gmail?.connected && <><span className="sub">{sync ? (sync.at ? `Replies read ${sync.at}: ${sync.note}` : sync.note) : 'Reading replies…'}</span><button className="btn sm" onClick={() => syncNow()}>Sync now</button></>}
           <button className="btn sm" onClick={() => setPanel({ t: 'recheck' })}>Recheck for new customers</button>
