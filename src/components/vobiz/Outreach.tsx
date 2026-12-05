@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Crm, type Kind, type StageTab, KIND_LABEL, REGIONS, STAGES, STAGE_TABS, connectedLevel, dueDate, levelDate, levelOf, normName } from '@/crm/model';
+import { type Crm, type Kind, type StageTab, KIND_LABEL, REGIONS, STAGES, STAGE_TABS, connectedLevel, dueDate, levelDate, levelOf, normName, reachedOn } from '@/crm/model';
 import { saveFile } from '../download';
 import { type Gmail, type Known, type Prefill, crmApi, localToday } from './api';
 import CompanyWindow from './CompanyWindow';
@@ -27,7 +27,8 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const [flag, setFlag] = useState('');
   const [region, setRegion] = useState<string>(REGIONS[0]);
   const [cat, setCat] = useState<'all' | Kind>('all');
-  const [tab, setTab] = useState<StageTab>('all');
+  // 'li' and 'em' filter by channel (a LinkedIn step done, an email step done), so a first round done on LinkedIn is not mistaken for email
+  const [tab, setTab] = useState<StageTab | 'li' | 'em'>('all');
   const [sector, setSector] = useState('');
   const [onlyNew, setOnlyNew] = useState(false);
   const [q, setQ] = useState('');
@@ -99,8 +100,9 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
 
   const regionRows = useMemo(() => (crm ? buildRows(all, crm, region) : []), [all, crm, region]);
   const base = regionRows.filter((r) => (cat === 'all' || r.kind === cat) && (!sector || r.sector === sector) && (!onlyNew || r.isNew) && (!q || `${r.company} ${r.lead?.name ?? ''} ${r.sector}`.toLowerCase().includes(q.toLowerCase())));
-  const tabCount = (t: StageTab) => base.filter((r) => t === 'all' || tabOf(r, crm!) === t).length;
-  const rows = crm ? base.filter((r) => tab === 'all' || tabOf(r, crm) === tab) : [];
+  const inTab = (r: Row, t: StageTab | 'li' | 'em') => t === 'all' || (t === 'li' || t === 'em' ? !!r.lead && reachedOn(r.lead, crm!.sequences, t === 'li' ? 'linkedin' : 'email') : tabOf(r, crm!) === t);
+  const tabCount = (t: StageTab | 'li' | 'em') => base.filter((r) => inTab(r, t)).length;
+  const rows = crm ? base.filter((r) => inTab(r, tab)) : [];
   const sectors = [...new Set(regionRows.filter((r) => cat === 'all' || r.kind === cat).map((r) => r.sector))].sort();
   const newCount = (crm?.found ?? []).filter((f) => !f.seen && f.region === region).length;
 
@@ -110,6 +112,8 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const replied = people.filter((r) => r.lead!.reply || ['replied', 'meeting', 'pilot', 'won'].includes(r.lead!.stage)).length;
   const meetings = people.filter((r) => ['meeting', 'pilot', 'won'].includes(r.lead!.stage)).length;
   const withEmail = people.filter((r) => r.lead!.email).length;
+  const onLinkedIn = people.filter((r) => reachedOn(r.lead!, crm!.sequences, 'linkedin')).length;
+  const onEmail = people.filter((r) => reachedOn(r.lead!, crm!.sequences, 'email')).length;
 
   const selRows = regionRows.filter((r) => sel.has(r.key));
   const ids = selRows.flatMap((r) => (r.lead ? [r.lead.id] : []));
@@ -210,11 +214,11 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
           )}
 
           <div className="stats">
-            {[['Companies', companies], ['People with email', withEmail], ['Level 1 connected', reached(1)], ['Level 2 connected', reached(2)], ['Level 3 connected', reached(3)], ['Replied', replied], ['Meetings', meetings]].map(([k, v]) => <div className="stat" key={String(k)}><b>{v}</b><span>{k}</span></div>)}
+            {[['Companies', companies], ['People with email', withEmail], ['Reached on LinkedIn', onLinkedIn], ['Emailed', onEmail], ['Level 1 connected', reached(1)], ['Level 2 connected', reached(2)], ['Level 3 connected', reached(3)], ['Replied', replied], ['Meetings', meetings]].map(([k, v]) => <div className="stat" key={String(k)}><b>{v}</b><span>{k}</span></div>)}
           </div>
 
           <div className="tabs stage" role="tablist" aria-label="Connection stage">
-            {STAGE_TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}<span>{tabCount(t.id)}</span></button>)}
+            {[...STAGE_TABS, { id: 'li', label: 'Reached on LinkedIn' }, { id: 'em', label: 'Emailed' }].map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id as typeof tab)}>{t.label}<span>{tabCount(t.id as typeof tab)}</span></button>)}
           </div>
 
           <div className="filters">

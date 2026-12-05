@@ -65,6 +65,8 @@ export function connectedLevel(l: Lead, seqs: Record<Kind, Step[]>): 0 | 1 | 2 |
   for (const s of seqs[l.kind]) if (l.done[s.id]) top = Math.max(top, levelOf(s));
   return top as 0 | 1 | 2 | 3;
 }
+/** True when a step on this channel has been done for the person (a LinkedIn note or message; an email), whatever its level. */
+export const reachedOn = (l: Lead, seqs: Record<Kind, Step[]>, channel: 'email' | 'linkedin') => seqs[l.kind].some((s) => s.channel === channel && l.done[s.id]);
 /** The earliest date a step of this level was done (YYYY-MM-DD), or '' when none was. */
 export function levelDate(l: Lead, seqs: Record<Kind, Step[]>, level: 1 | 2 | 3): string {
   return seqs[l.kind].filter((s) => levelOf(s) === level && l.done[s.id]).map((s) => l.done[s.id].at.slice(0, 10)).sort()[0] ?? '';

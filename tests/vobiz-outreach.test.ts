@@ -28,7 +28,7 @@ vi.mock('../src/vobiz/discover', async (orig) => {
 vi.mock('../src/research/gemini', async (orig) => ({ ...(await orig<typeof import('../src/research/gemini')>()), geminiJson: async () => ({ companies: [{ company: 'Verbex.ai', website: 'verbex.ai', about: 'Voice AI platform' }, { company: 'WIZ.AI', website: 'wiz.ai' }] }) }));
 
 import { crmAct } from '../src/crm/actions';
-import { type Crm, connectedLevel, defaultCrm, emptyLead, levelDate, levelOf, render, scoreDraft, stageTab } from '../src/crm/model';
+import { type Crm, connectedLevel, defaultCrm, emptyLead, levelDate, levelOf, reachedOn, render, scoreDraft, stageTab } from '../src/crm/model';
 import { trackerFile, TRACKER_HEAD } from '../src/components/vobiz/tracker';
 import { buildRows, type Account } from '../src/components/vobiz/rows';
 import { recheckPlan } from '../src/vobiz/groups';
@@ -57,6 +57,13 @@ describe('levels and stage tabs', () => {
     expect(stageTab({ ...l, stage: 'replied' }, seqs)).toBe('replied');
     expect(stageTab({ ...l, stage: 'meeting' }, seqs)).toBe('meeting');
     expect(stageTab(undefined, seqs)).toBe('new');
+  });
+  it('tells a LinkedIn first round from an email one', () => {
+    const l = person();
+    l.done['li-connect'] = { at: '2026-12-05T10:00:00Z', how: 'manual' };
+    expect([reachedOn(l, seqs, 'linkedin'), reachedOn(l, seqs, 'email')]).toEqual([true, false]);
+    l.done['email-1'] = { at: '2026-12-06T10:00:00Z', how: 'sent' };
+    expect(reachedOn(l, seqs, 'email')).toBe(true);
   });
 });
 

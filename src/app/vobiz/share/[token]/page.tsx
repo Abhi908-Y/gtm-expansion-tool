@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { buildRows, tabOf } from '@/components/vobiz/rows';
 import { sharedCrm } from '@/crm/actions';
-import { REGIONS, STAGE_TABS, connectedLevel, levelDate } from '@/crm/model';
+import { REGIONS, STAGE_TABS, connectedLevel, levelDate, reachedOn } from '@/crm/model';
 import { allAccounts } from '@/vobiz/accounts';
 import sections from '../../../../../data/vobiz/sections.json';
 import Live from '@/components/vobiz/Live';
@@ -35,8 +35,8 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
       <section className="card" style={{ marginBottom: 18 }}>
         <h2 style={{ marginBottom: 10 }}>Outreach by region</h2>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ minWidth: 640 }}>
-            <thead><tr><th>Region</th><th className="num">Companies</th><th className="num">Level 1</th><th className="num">Level 2</th><th className="num">Level 3</th><th className="num">Replied</th><th className="num">Meetings</th></tr></thead>
+          <table style={{ minWidth: 720 }}>
+            <thead><tr><th>Region</th><th className="num">Companies</th><th className="num">On LinkedIn</th><th className="num">Emailed</th><th className="num">Level 1</th><th className="num">Level 2</th><th className="num">Level 3</th><th className="num">Replied</th><th className="num">Meetings</th></tr></thead>
             <tbody>
               {REGIONS.map((r) => {
                 const rows = buildRows(accounts, crm, r);
@@ -44,7 +44,7 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
                 const reached = (n: number) => ppl.filter((l) => connectedLevel(l, crm.sequences) >= n).length;
                 return (
                   <tr key={r}>
-                    <td><b>{r}</b></td><td className="num">{new Set(rows.map((x) => x.company)).size}</td><td className="num">{reached(1)}</td><td className="num">{reached(2)}</td><td className="num">{reached(3)}</td>
+                    <td><b>{r}</b></td><td className="num">{new Set(rows.map((x) => x.company)).size}</td><td className="num">{ppl.filter((l) => reachedOn(l, crm.sequences, 'linkedin')).length}</td><td className="num">{ppl.filter((l) => reachedOn(l, crm.sequences, 'email')).length}</td><td className="num">{reached(1)}</td><td className="num">{reached(2)}</td><td className="num">{reached(3)}</td>
                     <td className="num">{ppl.filter((l) => l.reply || ['replied', 'meeting', 'pilot', 'won'].includes(l.stage)).length}</td><td className="num">{ppl.filter((l) => ['meeting', 'pilot', 'won'].includes(l.stage)).length}</td>
                   </tr>
                 );
@@ -61,8 +61,8 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
             <h2 style={{ marginBottom: 2 }}>{r}</h2>
             <p className="muted small" style={{ marginBottom: 10 }}>{rows.length} target accounts: partners who resell or build on Vobiz, and customers who call at scale.</p>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ minWidth: 900 }}>
-                <thead><tr><th>Company</th><th>Contact</th><th>Type</th><th>Sector</th><th>Stage</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>Reply</th></tr></thead>
+              <table style={{ minWidth: 980 }}>
+                <thead><tr><th>Company</th><th>Contact</th><th>Type</th><th>Sector</th><th>Stage</th><th>Reached by</th><th>Level 1</th><th>Level 2</th><th>Level 3</th><th>Reply</th></tr></thead>
                 <tbody>
                   {[...rows].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'partner' ? -1 : 1) || a.company.localeCompare(b.company)).map((x) => {
                     const l = x.lead;
@@ -73,7 +73,7 @@ export default async function Shared({ params }: { params: Promise<{ token: stri
                         <td>{l ? <><b>{l.name}</b><div className="muted small">{l.title}</div>{l.email && <div className="muted small">{l.email}</div>}{l.linkedin?.startsWith('https://') && <div className="small"><a href={l.linkedin} target="_blank" rel="noreferrer noopener">LinkedIn</a></div>}</> : <span className="muted">–</span>}</td>
                         <td>{x.kind === 'partner' ? 'Partner' : 'Customer'}</td>
                         <td>{x.sector}</td>
-                        <td>{label[tabOf(x, crm)]}</td>
+                        <td>{label[tabOf(x, crm)]}</td><td>{l ? [reachedOn(l, crm.sequences, 'linkedin') && 'LinkedIn', reachedOn(l, crm.sequences, 'email') && 'Email'].filter(Boolean).join(' + ') || '–' : '–'}</td>
                         <td>{fmt(d(1)) || '–'}</td><td>{fmt(d(2)) || '–'}</td><td>{fmt(d(3)) || '–'}</td>
                         <td>{l?.reply || ['replied', 'meeting'].includes(l?.stage ?? '') ? 'Replied' : l && connectedLevel(l, crm.sequences) ? 'No reply yet' : '–'}</td>
                       </tr>
