@@ -92,6 +92,6 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
   const hook = note || s1; // the short sentence when there is one, else the email's opening (kept if the note still fits in 300)
   const connect = `Hi ${first}, I’m ${me} from the Vobiz GTM team. ${hook.replace(/[.\s]+$/, '')}. Would love to connect.`;
   // a first message that stands alone: it may be sent before (or without) any connection, so it never says "thanks for connecting"
-  const message = `Hi ${first}, I’m ${me} from the Vobiz GTM team. ${line} ${offer}`;
+  const message = `Hi ${first}, ${line} ${offer}`; // no intro: your name and role are on your profile
   return { ok: true, subject, body, s1, connect: connect.length <= 300 ? connect : '', message };
 }
