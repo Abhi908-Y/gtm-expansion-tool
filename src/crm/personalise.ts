@@ -35,6 +35,7 @@ export function groundingProblem(s1: string, facts: string[], l: Lead, max = 30)
   const words = s1.trim().split(/\s+/);
   if (words.length < 8 || words.length > max) return `${words.length} words`;
   if (/\b(vobiz|we|our|us)\b|https?:|www\./i.test(s1)) return 'talks about us or links somewhere';
+  if (/\+?\d[\d\s().-]{6,}\d|\*\d{3,}/.test(s1)) return 'quotes a phone number'; // a hotline in the facts is theirs to publish, not ours to quote back
   for (const m of s1.matchAll(/\b[A-Z][A-Za-z0-9&.'-]{2,}\b/g)) if (m.index! > 0 && !hay.includes(m[0].toLowerCase())) return `names "${m[0]}", which is not in our facts`;
   for (const m of s1.matchAll(/\d[\d.,]*/g)) if (!hay.includes(m[0])) return `uses the number ${m[0]}, which is not in our facts`;
   return '';
@@ -95,13 +96,17 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
   let own = ''; // the subject written for this person, when it passes
   let why = '';
   const clean = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
-  for (let i = 0; i < 2 && !s1; i++) {
+  // a second ask when the opening is fine but the subject is not usable, so most people get a subject of their own
+  for (let i = 0; i < 2 && (!s1 || !own); i++) {
     const r = (await geminiJson(prompt(l, facts))) as { s1?: unknown; note?: unknown; subject?: unknown };
-    const sj = clean(r?.subject).replace(/[."]+$/g, '');
+    const raw = clean(r?.subject);
+    const sj = /\d/.test(raw) ? '' : raw.toLowerCase().replace(/[^a-z\s'-]+/g, ' ').replace(/\s+/g, ' ').trim(); // "Hotel guest bookings." -> "hotel guest bookings"
     if (!own && sj && !subjectProblem(sj, l)) own = sj;
     const t = clean(r?.s1);
-    why = t ? groundingProblem(t, facts, l) : 'No sentence came back';
-    if (!why) s1 = t;
+    if (!s1) {
+      why = t ? groundingProblem(t, facts, l) : 'No sentence came back';
+      if (!why) s1 = t;
+    }
     const n = clean(r?.note);
     if (!note && n.length <= 110 && /^you/i.test(n) && !groundingProblem(n, facts, l, 16)) note = n;
   }

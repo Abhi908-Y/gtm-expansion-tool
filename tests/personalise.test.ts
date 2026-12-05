@@ -27,6 +27,7 @@ describe('personalised first emails', () => {
     expect(groundingProblem('Your platform already handles 4 million calls for Telkomsel every day, which is a lot of volume.', facts, l)).toMatch(/number 4/);
     expect(groundingProblem('We think your platform for Telkomsel is great and want to help you grow here.', facts, l)).toMatch(/us/);
     expect(groundingProblem('Too short.', facts, l)).toMatch(/words/);
+    expect(groundingProblem('How reliably do calls reach your Contact Center at (+632) 8841-8600 when clients call Telkomsel about promos?', [...facts, 'Hotline (+632) 8841-8600'], l)).toMatch(/phone number/);
   });
   it('writes one email that names the client, keeps the team’s structure and passes the rubric without approval', async () => {
     reply = { s1: 'Your conversational platform already runs for Telkomsel and Bank Mandiri, so every new market adds a carrier to line up.', note: 'Your conversational AI platform serving Telkomsel and Bank Mandiri across Indonesia' };
