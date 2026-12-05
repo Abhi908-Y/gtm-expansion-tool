@@ -201,11 +201,11 @@ export async function crmAct(ws: string, action: string, b: any) {
       return send(ws, c, b);
 
     case 'saveDraft': {
-      // the user's edits to one person's email for one step; an empty body goes back to the template
+      // the user's edits to one person's email or LinkedIn text for one step; an empty body goes back to the template
       const l = pick(c, ids([b.id]))[0];
       if (!l) throw new Bad('Person not found', 404);
       const step = String(b.step ?? '');
-      if (!c.sequences[l.kind].some((s) => s.id === step && s.channel === 'email')) throw new Bad('Not an email step');
+      if (!c.sequences[l.kind].some((s) => s.id === step)) throw new Bad('No such step');
       const body = String(b.body ?? '').slice(0, 4000);
       if (!body.trim()) delete l.drafts?.[step];
       else (l.drafts ??= {})[step] = { subject: str(b.subject, 200), body };

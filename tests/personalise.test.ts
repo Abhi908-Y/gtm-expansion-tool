@@ -36,7 +36,8 @@ describe('personalised first emails', () => {
     expect(d.body).toMatch(/^Hi Dana,\n\nYour conversational platform already runs for Telkomsel and Bank Mandiri/);
     expect(d.body).not.toMatch(/part of the GTM team|vobiz\.ai/i);
     expect(d.connect).toBe('Hi Dana, I’m Sam from the Vobiz GTM team. Your conversational AI platform serving Telkomsel and Bank Mandiri across Indonesia. Would love to connect.');
-    expect(d.message).toMatch(/^Thanks for connecting, Dana\. .*latency, phone number performance and call quality for your voice agents\?\n\nBest,\nSam$/s);
+    expect(d.message).toBe('Hi Dana, I’m Sam from the Vobiz GTM team. Vobiz gives your team phone numbers in 130+ countries on one SIP trunk, so you add a country without rebuilding your call path. Want a test account to try one number?');
+    expect(d.message).not.toMatch(/connecting/i);
     expect(d.body).toMatch(/Vobiz gives your team phone numbers/);
     expect(`${d.subject} ${d.body} ${d.message}`).not.toMatch(/Kata\.ai (call|phone)|Vobiz gives Kata/);
     expect(d.body).toMatch(/130\+ countries on one SIP trunk, so you add a country without rebuilding your call path\./);
