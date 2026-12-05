@@ -26,13 +26,17 @@ function signalsOf(a: Account) {
 /** What goes into the "signal" of a lead made from an account: the single most useful line. */
 export const signalLine = (a: Account) => signalsOf(a).find((x) => !x.text.startsWith('“') && !x.text.startsWith('Client of'))?.text ?? signalsOf(a)[0]?.text ?? '';
 
+const REGION_FIRST = 'Southeast Asia'; // where a region-less person at a global platform is shown (the same default as `here` below)
+
 export function buildRows(accounts: Account[], crm: Crm, region?: string): Row[] {
   const rows: Row[] = [];
   const used = new Set<string>();
   for (const a of accounts) {
     if (region && a.region !== region && a.region !== 'All regions') continue;
     const here = region ?? (a.region === 'All regions' ? 'Southeast Asia' : a.region);
-    const leads = crm.leads.filter((l) => sameCompany(l.company, a.company) && (!region || l.region === region || a.region === 'All regions' || l.region === 'Other'));
+    // an "All regions" platform (Vapi, Retell…) is listed in every region, but each person belongs to one region, so counts do not repeat per region
+    const global = a.region === 'All regions';
+    const leads = crm.leads.filter((l) => sameCompany(l.company, a.company) && (!region || l.region === region || (!global && l.region === 'Other') || (global && l.region === 'Other' && region === REGION_FIRST)));
     const base = { region: here, kind: a.kind, sector: a.sector, company: a.company, country: a.country, website: a.website, signals: signalsOf(a), strengthLabel: a.strengthLabel, source: a.source, isNew: !!a.isNew, foundId: a.foundId };
     if (leads.length) for (const l of leads) (rows.push({ ...base, key: `${a.region}|${a.company}|${l.id}`, lead: l }), used.add(l.id));
     else rows.push({ ...base, key: `${a.region}|${a.company}` });

@@ -124,6 +124,13 @@ describe('the outreach rows and the Excel file', () => {
     expect(sea[1].lead).toBeUndefined();
     expect(buildRows(accounts, crm, 'Middle East').map((r) => r.company)).toEqual(['Edesy']);
   });
+  it('shows a person at an all-regions platform under their own region only, so nothing is counted three times', () => {
+    const vapi: Account = { region: 'All regions', kind: 'partner', sector: 'Voice AI platforms (global)', company: 'Vapi', country: 'Global', signal: 'Voice AI platform', strength: 'high', strengthLabel: 'Strong', source: 'partner-target' };
+    const c2: Crm = { ...defaultCrm(), leads: [person({ company: 'Vapi', name: 'Nikhil Gupta', region: 'Southeast Asia', country: 'Global' })] };
+    const per = (r: string) => buildRows([vapi], c2, r).filter((x) => x.lead).length;
+    expect([per('Southeast Asia'), per('Middle East'), per('Europe')]).toEqual([1, 0, 0]);
+    expect(buildRows([vapi], c2, 'Europe').map((r) => r.company)).toEqual(['Vapi']); // the company itself is still listed
+  });
   it('writes separate yes/no and date columns for each level, and a sheet per region', () => {
     const f = trackerFile(crm, accounts);
     const files = unzipSync(f.data as Uint8Array);
