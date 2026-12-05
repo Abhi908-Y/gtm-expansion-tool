@@ -40,13 +40,40 @@ export function groundingProblem(s1: string, facts: string[], l: Lead, max = 30)
   return '';
 }
 
+/** A subject the rubric accepts: 2 to 4 words, lowercase, no digits, "AI", Vobiz, the company's name or punctuation. Returns why it is not usable, or ''. */
+export function subjectProblem(s: string, l: Lead): string {
+  const w = s.trim().split(/\s+/).filter(Boolean);
+  if (w.length < 2 || w.length > 4) return `${w.length} words`;
+  if (s !== s.toLowerCase() || /[^a-z\s'-]/.test(s)) return 'not plain lowercase words';
+  if (/\bai\b|vobiz/i.test(s)) return 'mentions AI or Vobiz';
+  const co = l.company.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (co.length > 2 && s.toLowerCase().replace(/[^a-z0-9]/g, '').includes(co)) return 'has the company name';
+  return '';
+}
+
+// Approved wordings of the middle line and the offer. The facts in each are the same (130+ countries, one SIP trunk, test account or a look at their setup);
+// only the phrasing differs, and a person always gets the same one, so the emails in one send are not identical.
+const hashOf = (l: Lead) => [...(l.id || `${l.company}${l.name}`)].reduce((t, ch) => t + ch.charCodeAt(0), 0);
+const lineFor = (l: Lead): string => {
+  const out = OUTCOME[personaOf(l.title)];
+  const v = hashOf(l) % 3;
+  if (l.kind === 'partner') return [`Vobiz gives your team phone numbers in 130+ countries on one SIP trunk, ${out}.`, `With Vobiz, your team gets phone numbers in 130+ countries on one SIP trunk, ${out}.`, `Vobiz puts phone numbers in 130+ countries on one SIP trunk for your team, ${out}.`][v];
+  return [`Vobiz gives your team local phone numbers in 130+ countries, on telephony built to cut delays, failed connections and spam flags, ${out}.`, `With Vobiz, your team gets local phone numbers in 130+ countries on telephony built to cut delays, failed connections and spam flags, ${out}.`, `Vobiz offers local phone numbers in 130+ countries and telephony built to cut delays, failed connections and spam flags, ${out}.`][v];
+};
+const offerFor = (l: Lead): string => {
+  const v = (hashOf(l) + 1) % 3;
+  if (l.kind === 'partner') return ['Want a test account to try one number?', 'Happy to set up a test account so you can try one number. Interested?', 'Would a test account to try one number be useful?'][v];
+  return ['Want a quick look at your current calling setup to see where calls get lost?', 'Would a quick look at your current calling setup help show where calls get lost?', 'Happy to take a quick look at your calling setup and show where calls get lost. Interested?'][v];
+};
+
 const prompt = (l: Lead, facts: string[]) => `You write the first sentence of a cold email from a student who is helping Vobiz, which sells phone numbers and SIP telephony to voice-AI and calling teams.
 This sentence shows in the inbox preview next to the subject, so it must make the reader curious enough to open it: a short pointed question or a sharp, concrete observation, not a polite introduction.
 Write ONE sentence of 12 to 24 words, speaking to the reader as "you/your", that names something specific this company really does, or a company it works with, taken ONLY from the FACTS.
 If the FACTS name a client or partner (a bank, a telco, a platform), name it and say that work is where call connection or going into new countries matters.
 Do not mention Vobiz, "we", "our" or "us". No praise. Do not invent any name, number, product or claim. If the FACTS are thin, say in plain words what the company sells.
 Also write "note": the same point as ONE complete sentence of 8 to 16 words under 110 characters that starts with "Your" or "You", for a LinkedIn connection request (same rules).
-Return {"s1":"","note":""}.
+Also write "subject": an email subject line of 2 to 4 words, all lowercase, about what THIS company does or a client it works with (from the FACTS), so no two companies get the same one. No numbers, no "AI", no company name, no "Vobiz", no punctuation. Examples of the style: "bahasa calls abroad", "collections call quality", "carrier for new markets".
+Return {"s1":"","note":"","subject":""}.
 
 COMPANY: ${l.company}
 COUNTRY: ${l.country}
@@ -65,10 +92,13 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
   if (!facts.length) return { ok: false, why: 'No facts about this company to write from' };
   let s1 = '';
   let note = '';
+  let own = ''; // the subject written for this person, when it passes
   let why = '';
   const clean = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
   for (let i = 0; i < 2 && !s1; i++) {
-    const r = (await geminiJson(prompt(l, facts))) as { s1?: unknown; note?: unknown };
+    const r = (await geminiJson(prompt(l, facts))) as { s1?: unknown; note?: unknown; subject?: unknown };
+    const sj = clean(r?.subject).replace(/[."]+$/g, '');
+    if (!own && sj && !subjectProblem(sj, l)) own = sj;
     const t = clean(r?.s1);
     why = t ? groundingProblem(t, facts, l) : 'No sentence came back';
     if (!why) s1 = t;
@@ -77,14 +107,14 @@ export async function draftFor(c: Crm, l: Lead, step: Step, s: Settings): Promis
   }
   if (!s1) return { ok: false, why };
   // "your team", never the company name: a name that is an ordinary word ("Wonderful") reads wrongly as the object of "gives"
-  const line = l.kind === 'partner' ? `Vobiz gives your team phone numbers in 130+ countries on one SIP trunk, ${OUTCOME[personaOf(l.title)]}.` : `Vobiz gives your team local phone numbers in 130+ countries, on telephony built to cut delays, failed connections and spam flags, ${OUTCOME[personaOf(l.title)]}.`;
-  const offer = l.kind === 'partner' ? 'Want a test account to try one number?' : 'Want a quick look at your current calling setup to see where calls get lost?';
+  const line = lineFor(l);
+  const offer = offerFor(l);
   const hi = render('Hi {First Name},', l, s).text;
   const me = s.senderName.trim();
   // no "I'm X from Vobiz" opener: the first sentence is what the inbox preview shows, and the signature says who is writing
   const body = `${hi}\n\n${s1}\n\n${line}\n\n${offer}\n\n${render(s.signature, l, s).text}`;
   // the same rule for the subject: keep only the wordings that do not put the company name in
-  const subject = render((step.subject ?? '').replace(/\[\[([^\]]+)\]\]/g, (all, o: string) => { const k = o.split('|').filter((x) => !/\{company\}/i.test(x)); return k.length ? `[[${k.join('|')}]]` : all; }), l, s).text;
+  const subject = own || render((step.subject ?? '').replace(/\[\[([^\]]+)\]\]/g, (all, o: string) => { const k = o.split('|').filter((x) => !/\{company\}/i.test(x)); return k.length ? `[[${k.join('|')}]]` : all; }), l, s).text;
   const r = scoreDraft({ subject, body }, l, false);
   if (r.blocked) return { ok: false, why: `Draft rubric: ${r.blocked}` };
   // LinkedIn, in the team's flow: a short connection note with the same signal, then (once accepted) the chat ask on latency, number performance and call quality
