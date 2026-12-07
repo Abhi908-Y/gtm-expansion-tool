@@ -26,6 +26,8 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const [msg, setMsg] = useState('');
   const [flag, setFlag] = useState('');
   const [region, setRegion] = useState<string>(REGIONS[0]);
+  const ALL = 'All regions'; // every region together; buildRows counts each person once
+  const only = region === ALL ? undefined : region;
   const [cat, setCat] = useState<'all' | Kind>('all');
   // 'li' and 'em' filter by channel (a LinkedIn step done, an email step done), so a first round done on LinkedIn is not mistaken for email
   const [tab, setTab] = useState<StageTab | 'li' | 'em'>('all');
@@ -107,13 +109,13 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const all = useMemo<Account[]>(() => [...accounts, ...(crm?.found ?? []).map((f) => ({ region: f.region, kind: f.kind, sector: f.sector, industry: f.sector, company: f.company, country: f.country, profile: f.what, website: f.website, signal: f.signal ?? '', strength: 'medium' as const, strengthLabel: f.via === 'apollo' ? 'Found in Apollo' : 'Found by recheck', source: f.via === 'apollo' ? 'found-apollo' : 'found-web', sourceUrl: f.sourceUrl, quote: f.quote, isNew: !f.seen, foundId: f.id }))], [accounts, crm?.found]);
   const signalFor = useCallback((company: string) => { const a = all.find((x) => sameCompany(x.company, company)); return a ? signalLine(a) : ''; }, [all]);
 
-  const regionRows = useMemo(() => (crm ? buildRows(all, crm, region) : []), [all, crm, region]);
+  const regionRows = useMemo(() => (crm ? buildRows(all, crm, only) : []), [all, crm, only]);
   const base = regionRows.filter((r) => (cat === 'all' || r.kind === cat) && (!sector || r.sector === sector) && (!onlyNew || r.isNew) && (!q || `${r.company} ${r.lead?.name ?? ''} ${r.sector}`.toLowerCase().includes(q.toLowerCase())));
   const inTab = (r: Row, t: StageTab | 'li' | 'em') => t === 'all' || (t === 'li' || t === 'em' ? !!r.lead && reachedOn(r.lead, crm!.sequences, t === 'li' ? 'linkedin' : 'email') : tabOf(r, crm!) === t);
   const tabCount = (t: StageTab | 'li' | 'em') => base.filter((r) => inTab(r, t)).length;
   const rows = crm ? base.filter((r) => inTab(r, tab)) : [];
   const sectors = [...new Set(regionRows.filter((r) => cat === 'all' || r.kind === cat).map((r) => r.sector))].sort();
-  const newCount = (crm?.found ?? []).filter((f) => !f.seen && f.region === region).length;
+  const newCount = (crm?.found ?? []).filter((f) => !f.seen && (!only || f.region === only)).length;
 
   const people = regionRows.filter((r) => r.lead);
   const companies = new Set(regionRows.map((r) => normName(r.company))).size;
@@ -213,14 +215,14 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
       {sub === 'table' && (!crm ? (err ? null : <p className="busy">Loading your outreach list</p>) : (
         <>
           <div className="tabs" role="tablist" aria-label="Region">
-            {REGIONS.map((r) => <button key={r} role="tab" aria-selected={region === r} className={`tab ${region === r ? 'on' : ''}`} onClick={() => { setRegion(r); setTab('all'); setSector(''); setSel(new Set()); }}>{r}<span>{buildRows(all, crm, r).length}</span></button>)}
+            {[...REGIONS, ALL].map((r) => <button key={r} role="tab" aria-selected={region === r} className={`tab ${region === r ? 'on' : ''}`} onClick={() => { setRegion(r); setTab('all'); setSector(''); setSel(new Set()); }}>{r}<span>{buildRows(all, crm, r === ALL ? undefined : r).length}</span></button>)}
           </div>
 
           {newCount > 0 && (
             <div className="note info" style={{ margin: '0 0 12px' }}>
-              <b>{newCount} new {newCount === 1 ? 'account' : 'accounts'}</b> found by the last recheck in {region}.{' '}
+              <b>{newCount} new {newCount === 1 ? 'account' : 'accounts'}</b> found by the last recheck in {only ?? 'all regions'}.{' '}
               <button className="linkbtn" onClick={() => setOnlyNew(!onlyNew)}>{onlyNew ? 'Show everything' : 'Show only the new ones'}</button> ·{' '}
-              <button className="linkbtn" onClick={() => act(() => crmApi('foundSeen', { ids: (crm.found ?? []).filter((f) => f.region === region).map((f) => f.id) }))}>Mark all as seen</button>
+              <button className="linkbtn" onClick={() => act(() => crmApi('foundSeen', { ids: (crm.found ?? []).filter((f) => !only || f.region === only).map((f) => f.id) }))}>Mark all as seen</button>
             </div>
           )}
 
@@ -286,7 +288,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
       {panel?.t === 'whatsapp' && crm && <WhatsAppModal crm={crm} ids={panel.ids} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
       {panel?.t === 'apollo' && crm && <ApolloContacts rows={selRows} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
       {panel?.t === 'share' && crm && <SharePanel token={crm.shareToken} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
-      {panel?.t === 'recheck' && crm && <Recheck crm={crm} region={region} apollo={apollo} counts={Object.fromEntries(REGIONS.map((r) => [r, new Set(buildRows(all, crm, r).map((x) => normName(x.company))).size]))} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
+      {panel?.t === 'recheck' && crm && <Recheck crm={crm} region={only ?? REGIONS[0]} apollo={apollo} counts={Object.fromEntries(REGIONS.map((r) => [r, new Set(buildRows(all, crm, r).map((x) => normName(x.company))).size]))} onClose={() => setPanel(null)} reload={async () => void (await refresh())} />}
     </div>
   );
 }
