@@ -464,6 +464,8 @@ async function syncReplies(ws: string, c: Crm) {
   const waiting = c.leads.filter((l) => !l.reply && !l.bounced && ['new', 'contacted'].includes(l.stage) && Object.values(l.done).some((d) => d.thread)).sort((a, b) => lastSent(b) - lastSent(a)).slice(0, 400);
   let replied = 0;
   let bounced = 0;
+  let failed = 0;
+  let why = '';
   const queue = [...waiting];
   await Promise.all(
     Array.from({ length: 5 }, async () => {
@@ -471,7 +473,14 @@ async function syncReplies(ws: string, c: Crm) {
         const threads = [...new Set(Object.values(l.done).map((d) => d.thread).filter(Boolean))] as string[];
         for (const t of threads) {
           const sentAt = Math.min(...Object.values(l.done).filter((d) => d.thread === t).map((d) => Date.parse(d.at)));
-          const msgs = await getThread(at, t);
+          // one thread Gmail will not return (deleted, or a moment of rate limiting) must not stop the check of all the others
+          const msgs = await getThread(at, t).catch((e: unknown) => {
+            if (e instanceof Bad) throw e; // a missing permission applies to every thread
+            failed++;
+            why ||= String((e as Error).message ?? e);
+            return null;
+          });
+          if (!msgs) continue;
           const other = msgs.find((m) => {
             const from = (m.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '').toLowerCase();
             const subject = m.payload?.headers?.find((h) => h.name.toLowerCase() === 'subject')?.value ?? '';
@@ -497,7 +506,7 @@ async function syncReplies(ws: string, c: Crm) {
     }),
   );
   if (replied || bounced) await save(ws, c);
-  return { ok: true, checked: waiting.length, replied, bounced };
+  return { ok: true, checked: waiting.length, replied, bounced, failed, why };
 }
 
 /** The CRM behind a share link, or null when the link is wrong or was turned off. */

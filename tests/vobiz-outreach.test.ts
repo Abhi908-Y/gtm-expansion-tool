@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const sent: string[] = [];
+const broken = new Set<string>(); // threads Gmail refuses to return
 const threads: Record<string, { id: string; internalDate: string; snippet: string; payload: { headers: { name: string; value: string }[] } }[]> = {};
 vi.mock('../src/google', async (orig) => ({
   ...(await orig<typeof import('../src/google')>()),
@@ -11,7 +12,10 @@ vi.mock('../src/google', async (orig) => ({
   gmailStatus: async () => ({ configured: true, connected: true, email: 'me@example.com' }),
   sendRaw: async (_: string, raw: string) => (sent.push(raw), { id: `m${sent.length}`, thread: `t${sent.length}` }),
   createDraft: async () => 'd1',
-  getThread: async (_: string, id: string) => threads[id] ?? [],
+  getThread: async (_: string, id: string) => {
+    if (broken.has(id)) throw new Error('Requested entity was not found.');
+    return threads[id] ?? [];
+  },
 }));
 
 vi.mock('../src/vobiz/discover', async (orig) => {
@@ -203,6 +207,10 @@ describe('sending is gated by the rubric, and replies are read from Gmail', () =
     // an out-of-office note is not an answer
     threads[thread].push({ id: 'o', internalDate: String(Date.now() + 500), snippet: 'I am away until Monday', payload: { headers: [{ name: 'From', value: 'Dana <dana@wizai.example>' }, { name: 'Subject', value: 'Automatic reply: wiz.ai call path' }] } });
     expect((await act('sync')).replied).toBe(0);
+    // a thread Gmail will not return is skipped and counted, not a failure of the whole check
+    broken.add(thread);
+    expect(await act('sync')).toMatchObject({ ok: true, replied: 0, failed: 1, why: expect.stringMatching(/not found/) });
+    broken.delete(thread);
     // they answer
     threads[thread].push({ id: 'b', internalDate: String(Date.now() + 1000), snippet: 'Thanks, open to a call. Send rate cards?', payload: { headers: [{ name: 'From', value: 'Dana <dana@wizai.example>' }] } });
     const r = await act('sync');
