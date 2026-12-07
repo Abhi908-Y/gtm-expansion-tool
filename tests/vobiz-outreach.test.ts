@@ -12,6 +12,8 @@ vi.mock('../src/google', async (orig) => ({
   gmailStatus: async () => ({ configured: true, connected: true, email: 'me@example.com' }),
   sendRaw: async (_: string, raw: string) => (sent.push(raw), { id: `m${sent.length}`, thread: `t${sent.length}` }),
   createDraft: async () => 'd1',
+  // the search: any thread holding a message not from me
+  threadsWithMailSince: async () => new Set(Object.entries(threads).filter(([, ms]) => ms.some((m) => !/me@example\.com/.test(m.payload.headers[0]?.value ?? ''))).map(([id]) => id)),
   getThread: async (_: string, id: string) => {
     if (broken.has(`quota:${id}`)) throw new Error("Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'");
     if (broken.has(id)) throw new Error('Requested entity was not found.');

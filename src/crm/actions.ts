@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
-import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, profileEmail, sendRaw, validEmail } from '../google';
+import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, profileEmail, sendRaw, threadsWithMailSince, validEmail } from '../google';
 import { apolloOn, askAssistant, findDomain, pickPeople, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
 import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
 import { geminiConfigured, geminiJson } from '../research/gemini';
@@ -469,12 +469,25 @@ async function syncReplies(ws: string, c: Crm) {
   let failed = 0;
   let why = '';
   let limited = false;
-  const queue = [...waiting];
+  // one search finds the threads that got any mail from someone else; only those are opened (a day's margin for time zones)
+  const first = Math.min(...waiting.flatMap((l) => Object.values(l.done).filter((d) => d.thread).map((d) => Date.parse(d.at))));
+  let active = new Set<string>();
+  if (waiting.length) {
+    try {
+      active = await threadsWithMailSince(at, Math.floor(first / 1000) - 86400);
+    } catch (e) {
+      if (e instanceof Bad || !/quota|rate limit|too many/i.test(String((e as Error).message))) throw e;
+      return { ok: true, checked: 0, replied, bounced, failed: waiting.length, why: String((e as Error).message), limited: true };
+    }
+  }
+  const has = (l: Lead) => Object.values(l.done).some((d) => d.thread && active.has(d.thread));
+  const queue = waiting.filter(has);
   await Promise.all(
     Array.from({ length: 5 }, async () => {
       for (let l = queue.shift(); l; l = queue.shift()) {
         const threads = [...new Set(Object.values(l.done).map((d) => d.thread).filter(Boolean))] as string[];
         for (const t of threads) {
+          if (!active.has(t)) continue;
           const sentAt = Math.min(...Object.values(l.done).filter((d) => d.thread === t).map((d) => Date.parse(d.at)));
           // one thread Gmail will not return (deleted, or a moment of rate limiting) must not stop the check of all the others
           const msgs = await getThread(at, t).catch((e: unknown) => {

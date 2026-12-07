@@ -109,7 +109,20 @@ export const sendRaw = async (at: string, raw: string) => {
   return { id: d.id as string, thread: d.threadId as string };
 };
 
-export type ThreadMessage = { id: string; internalDate?: string; snippet?: string; payload?: { headers?: { name: string; value: string }[] } };
+/** Threads that got any mail not sent by you since `afterSec` (Unix seconds): one search instead of opening every thread, so a check stays far under Gmail's per-minute limit. */
+export async function threadsWithMailSince(at: string, afterSec: number): Promise<Set<string>> {
+  const out = new Set<string>();
+  const q = encodeURIComponent(`-from:me after:${afterSec}`);
+  let page = '';
+  for (let i = 0; i < 10; i++) {
+    const d = await gmail(at, `messages?maxResults=500&q=${q}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+    for (const m of d.messages ?? []) out.add(m.threadId);
+    if (!(page = d.nextPageToken)) break;
+  }
+  return out;
+}
+
+export type ThreadMessage ={ id: string; internalDate?: string; snippet?: string; payload?: { headers?: { name: string; value: string }[] } };
 /** One thread's messages with their sender, time and a short snippet. A 403 means the connection predates the read permission. */
 export async function getThread(at: string, id: string): Promise<ThreadMessage[]> {
   try {
