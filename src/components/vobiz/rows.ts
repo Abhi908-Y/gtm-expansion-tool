@@ -36,7 +36,8 @@ export function buildRows(accounts: Account[], crm: Crm, region?: string): Row[]
     const here = region ?? (a.region === 'All regions' ? 'Southeast Asia' : a.region);
     // an "All regions" platform (Vapi, Retell…) is listed in every region, but each person belongs to one region, so counts do not repeat per region
     const global = a.region === 'All regions';
-    const leads = crm.leads.filter((l) => sameCompany(l.company, a.company) && (!region || l.region === region || (!global && l.region === 'Other') || (global && l.region === 'Other' && region === REGION_FIRST)));
+    // !used: a company found twice ("Parloa" and "Parloa GmbH") shows its people once, under the first entry
+    const leads = crm.leads.filter((l) => !used.has(l.id) && sameCompany(l.company, a.company) && (!region || l.region === region || (!global && l.region === 'Other') || (global && l.region === 'Other' && region === REGION_FIRST)));
     const base = { region: here, kind: a.kind, sector: a.sector, company: a.company, country: a.country, website: a.website, signals: signalsOf(a), strengthLabel: a.strengthLabel, source: a.source, isNew: !!a.isNew, foundId: a.foundId };
     if (leads.length) for (const l of leads) (rows.push({ ...base, key: `${a.region}|${a.company}|${l.id}`, lead: l }), used.add(l.id));
     else rows.push({ ...base, key: `${a.region}|${a.company}` });

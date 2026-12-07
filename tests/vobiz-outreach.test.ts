@@ -131,6 +131,13 @@ describe('the outreach rows and the Excel file', () => {
     expect([per('Southeast Asia'), per('Middle East'), per('Europe')]).toEqual([1, 0, 0]);
     expect(buildRows([vapi], c2, 'Europe').map((r) => r.company)).toEqual(['Vapi']); // the company itself is still listed
   });
+  it('counts a person once when the same company is listed twice under slightly different names', () => {
+    const a: Account = { region: 'Europe', kind: 'partner', sector: 'Voice AI', company: 'Parloa', country: 'Germany', signal: 'Voice AI', strength: 'high', strengthLabel: 'Strong', source: 'partner-target' };
+    const c2: Crm = { ...defaultCrm(), leads: [person({ company: 'Parloa', name: 'Malte K', region: 'Europe', country: 'Germany' })] };
+    const rows = buildRows([a, { ...a, company: 'Parloa GmbH' }], c2, 'Europe');
+    expect(rows.filter((x) => x.lead)).toHaveLength(1);
+    expect(rows.map((r) => r.company)).toEqual(['Parloa', 'Parloa GmbH']);
+  });
   it('writes separate yes/no and date columns for each level, and a sheet per region', () => {
     const f = trackerFile(crm, accounts);
     const files = unzipSync(f.data as Uint8Array);
