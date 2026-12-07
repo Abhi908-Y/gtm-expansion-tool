@@ -457,7 +457,9 @@ async function send(ws: string, c: Crm, b: any) {
 async function syncReplies(ws: string, c: Crm) {
   const at = await accessFor(ws);
   // an empty address would make every message count as ours, so no reply or bounce would ever be found: ask Google when it was not saved
-  const own = ((await gmailStatus(ws)).email || (await profileEmail(at).catch(() => ''))).toLowerCase();
+  let busy = false;
+  const own = ((await gmailStatus(ws)).email || (await profileEmail(at).catch((e: Error) => ((busy = /quota|rate limit|too many/i.test(e.message)), '')))).toLowerCase();
+  if (!own && busy) throw new Bad('Gmail’s per-minute limit was reached. Replies are checked again in 5 minutes.', 429);
   if (!own) throw new Bad('Could not read your Gmail address, so replies cannot be told apart from your own mail. Disconnect and connect Gmail again.', 502);
   const lastSent = (l: Lead) => Math.max(...Object.values(l.done).filter((d) => d.thread).map((d) => Date.parse(d.at)));
   // newest sends first: they are the ones likely to have an answer; 400 threads is about 30 seconds of checking
@@ -466,6 +468,7 @@ async function syncReplies(ws: string, c: Crm) {
   let bounced = 0;
   let failed = 0;
   let why = '';
+  let limited = false;
   const queue = [...waiting];
   await Promise.all(
     Array.from({ length: 5 }, async () => {
@@ -478,6 +481,8 @@ async function syncReplies(ws: string, c: Crm) {
             if (e instanceof Bad) throw e; // a missing permission applies to every thread
             failed++;
             why ||= String((e as Error).message ?? e);
+            // Gmail's per-minute limit: asking for the rest now only extends it, so stop and let the next check (5 minutes later) carry on
+            if (/quota|rate limit|too many/i.test(why)) (queue.length = 0), (limited = true);
             return null;
           });
           if (!msgs) continue;
@@ -506,7 +511,7 @@ async function syncReplies(ws: string, c: Crm) {
     }),
   );
   if (replied || bounced) await save(ws, c);
-  return { ok: true, checked: waiting.length, replied, bounced, failed, why };
+  return { ok: true, checked: waiting.length, replied, bounced, failed, why, limited };
 }
 
 /** The CRM behind a share link, or null when the link is wrong or was turned off. */

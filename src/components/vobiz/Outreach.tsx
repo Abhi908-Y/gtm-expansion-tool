@@ -59,7 +59,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
     syncing.current = true;
     try {
       const r = await crmApi('sync');
-      setSync({ at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), note: r.replied || r.bounced ? `${r.replied} new ${r.replied === 1 ? 'reply' : 'replies'}${r.bounced ? `, ${r.bounced} bounced` : ''}` : 'no new replies' + (r.failed ? ` (${r.failed} ${r.failed === 1 ? 'thread' : 'threads'} could not be read; tries again next time)` : '') });
+      setSync({ at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), note: r.replied || r.bounced ? `${r.replied} new ${r.replied === 1 ? 'reply' : 'replies'}${r.bounced ? `, ${r.bounced} bounced` : ''}` : 'no new replies' + (r.limited ? ' so far (Gmail’s per-minute limit was reached; the rest are checked in 5 minutes)' : r.failed ? ` (${r.failed} ${r.failed === 1 ? 'thread' : 'threads'} could not be read; tries again next time)` : '') });
       if (r.replied || r.bounced) await refresh();
     } catch (e) {
       if (!quiet) setErr((e as Error).message);

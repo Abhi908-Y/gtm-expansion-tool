@@ -13,6 +13,7 @@ vi.mock('../src/google', async (orig) => ({
   sendRaw: async (_: string, raw: string) => (sent.push(raw), { id: `m${sent.length}`, thread: `t${sent.length}` }),
   createDraft: async () => 'd1',
   getThread: async (_: string, id: string) => {
+    if (broken.has(`quota:${id}`)) throw new Error("Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'");
     if (broken.has(id)) throw new Error('Requested entity was not found.');
     return threads[id] ?? [];
   },
@@ -211,6 +212,11 @@ describe('sending is gated by the rubric, and replies are read from Gmail', () =
     broken.add(thread);
     expect(await act('sync')).toMatchObject({ ok: true, replied: 0, failed: 1, why: expect.stringMatching(/not found/) });
     broken.delete(thread);
+    // Gmail's per-minute limit stops the check at once instead of asking for every other thread
+    broken.add(`quota:${thread}`);
+    broken.add(thread);
+    expect(await act('sync')).toMatchObject({ ok: true, failed: 1, limited: true, why: expect.stringMatching(/Quota/) });
+    broken.clear();
     // they answer
     threads[thread].push({ id: 'b', internalDate: String(Date.now() + 1000), snippet: 'Thanks, open to a call. Send rate cards?', payload: { headers: [{ name: 'From', value: 'Dana <dana@wizai.example>' }] } });
     const r = await act('sync');
