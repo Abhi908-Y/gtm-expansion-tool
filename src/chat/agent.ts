@@ -9,6 +9,8 @@ import { geminiJson, geminiSearchText } from '../research/gemini';
 import { fetchPage } from '../scrape/fetchPage';
 import { READINESS } from '../screen/screen';
 import { validateAssumptions } from '../strategy/strategy';
+import { FOLLOW_UP_MAX, crmSummary, followUpAudience, type CrmCtx } from '../crm/assistant';
+import { render } from '../crm/model';
 import type { Project } from '../store';
 import { chatContext } from './context';
 
@@ -56,7 +58,7 @@ const idOf = (type: string, args: Json) => createHash('sha1').update(type + JSON
 const list = (v: unknown, n = 12) => (Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, n) : []);
 
 /** Turn what the model proposed into changes the app is willing to make. Anything that cannot be verified is dropped with a reason. */
-export async function validateProposals(rawList: unknown, p: Project, deps: Deps = realDeps): Promise<{ ok: Proposal[]; dropped: string[] }> {
+export async function validateProposals(rawList: unknown, p: Project, deps: Deps = realDeps, crm?: CrmCtx): Promise<{ ok: Proposal[]; dropped: string[] }> {
   const ok: Proposal[] = [];
   const dropped: string[] = [];
   let index: Map<string, string> | null = null;
@@ -138,6 +140,34 @@ export async function validateProposals(rawList: unknown, p: Project, deps: Deps
         else done({ what, format: r.format === 'csv' ? 'csv' : 'xlsx' }, `Download ${what === 'kpis' ? 'the weekly KPIs' : what === 'everything' ? 'everything' : `the ${what} list`} as ${r.format === 'csv' ? 'CSV' : 'an Excel file'}`);
       } else if (type === 'research') {
         done({ what: 'everything' }, 'Research everything that is still missing');
+      } else if (type === 'crm_sync') {
+        if (!crm) dropped.push('The outreach CRM is not available here.');
+        else if (!crm.gmail.connected) dropped.push('Gmail is not connected, so replies cannot be checked. Connect it in the CRM first.');
+        else done({}, 'Check Gmail now for new replies and bounces');
+      } else if (type === 'crm_send') {
+        const stepId = String(r.step ?? '');
+        const minDays = Math.min(30, Math.max(0, Math.round(Number(r.min_days ?? 3)) || 0));
+        if (!crm) dropped.push('The outreach CRM is not available here.');
+        else if (!['email-2', 'email-3'].includes(stepId)) dropped.push('I can send the follow-up email (email-2) or the last offer (email-3). The first email is sent from the CRM.');
+        else if (!crm.gmail.connected) dropped.push('Gmail is not connected, so nothing can be sent. Connect it in the CRM first.');
+        else if (!crm.c.settings.senderName.trim()) dropped.push('Enter your name in the CRM Settings first: it goes in the sign-off.');
+        else {
+          const aud = followUpAudience(crm.c, stepId, minDays);
+          const batch = aud.ready.slice(0, FOLLOW_UP_MAX);
+          if (!batch.length) dropped.push(`Nobody can get ${stepId} right now: ${aud.tooSoon} were emailed less than ${minDays} days ago, ${aud.closed} replied, bounced or are closed, ${aud.blocked} cannot be emailed.`);
+          else {
+            const step = crm.c.sequences[batch[0].kind].find((s) => s.id === stepId)!;
+            const first = batch[0];
+            const ed = first.drafts?.[stepId];
+            const subject = ed ? ed.subject : render(step.subject ?? '', first, crm.c.settings).text;
+            const body = ed ? ed.body : render(step.body, first, crm.c.settings).text;
+            done(
+              { step: stepId, minDays, ids: batch.map((l) => l.id), total: aud.ready.length },
+              `Send "${step.title}" by email to ${batch.length} ${batch.length === 1 ? 'person' : 'people'}${aud.ready.length > batch.length ? ` (the first ${batch.length} of ${aud.ready.length}; press again for the next batch)` : ''}`,
+              `This sends real email from your Gmail. Sample to ${first.name} at ${first.company}: subject "${subject}", "${body.replace(/\s+/g, ' ').slice(0, 170)}…". Left out: ${aud.tooSoon} emailed less than ${minDays} days ago, ${aud.closed} replied, bounced or closed, ${aud.blocked} cannot be emailed.`,
+            );
+          }
+        }
       } else dropped.push(`I cannot do "${type}".`);
     } catch (e) {
       dropped.push(`I could not check a proposal (${e instanceof Error ? e.message.slice(0, 80) : 'error'}).`);
@@ -170,13 +200,17 @@ PROPOSAL TYPES (at most 4, each with a one-sentence "why"):
 {"type":"add_note","text":""}
 {"type":"export","what":"competitors | countries | contacts | kpis | everything","format":"xlsx | csv"}
 {"type":"research","what":"everything"}   (runs every step that is still missing, including for newly added countries)
+{"type":"crm_sync"}   (reads Gmail for new replies and bounces on the emails the CRM sent)
+{"type":"crm_send","step":"email-2 | email-3","min_days":3}   (emails the follow-up to people already emailed who have not replied. The app picks the people, shows the count and a sample, and sends only when the user presses the button, at most 40 per press. email-2 is the "day 3" second email.)
+
+OUTREACH CRM: when PLAN DATA has an OUTREACH CRM section, use it for questions about replies, emails sent, LinkedIn, stages and who to follow up. Quote its numbers exactly. Replies are read from Gmail only when a check runs, so if the user asks about replies, answer from the section and propose crm_sync when a fresh check would help. When the user asks to send the second, day-3 or follow-up email, propose crm_send with step "email-2"; never say it has been sent.
 
 Return ONLY this JSON: {"answer": "markdown, short", "evidence": ["exact snippet", ...], "proposals": [ ... ]}`;
 
 export type Turn = { answer: string; evidence: string[]; proposals: Proposal[]; dropped: string[]; warnings: string[]; sources: { title: string; url: string }[] };
 
-export async function chatTurn(p: Project, message: string, history: { role: string; text: string }[], web: boolean, screen: string, deps: Deps = realDeps, ask: (prompt: string) => Promise<unknown> = geminiJson): Promise<Turn> {
-  const context = chatContext(p);
+export async function chatTurn(p: Project, message: string, history: { role: string; text: string }[], web: boolean, screen: string, deps: Deps = realDeps, ask: (prompt: string) => Promise<unknown> = geminiJson, crm?: CrmCtx): Promise<Turn> {
+  const context = chatContext(p) + (crm ? crmSummary(crm) : '');
   let notes = '';
   let sources: Turn['sources'] = [];
   if (web) {
@@ -196,7 +230,7 @@ export async function chatTurn(p: Project, message: string, history: { role: str
   }
   const answer = String(out.answer ?? '').trim() || 'I could not produce an answer. Please try again.';
   const evidence = list(out.evidence, 6).filter((e) => inSupport(e, support)).slice(0, 4);
-  const { ok, dropped } = await validateProposals(out.proposals, p, deps);
+  const { ok, dropped } = await validateProposals(out.proposals, p, deps, crm);
   const admitsGap = /does not contain|not in the plan|isn't in the plan|no data/i.test(answer);
   const warnings = [
     bad.length ? `These figures could not be matched to the plan or the web notes: ${bad.join(', ')}. Check them before relying on them.` : '',

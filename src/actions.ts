@@ -3,6 +3,8 @@ import { analyse, cleanDomain } from './compete/compete';
 import { Bad } from './errors';
 import { geminiConfigured, geminiJson, geminiSearchJson } from './research/gemini';
 import { chatTurn, validateProposals } from './chat/agent';
+import { crmAct, loadCrm } from './crm/actions';
+import type { CrmCtx } from './crm/assistant';
 import { loadMeta } from './data/sources';
 import { PRESETS, TZ } from './data/regions';
 import { accessFor, buildRaw, createDraft, disconnect, gmailStatus, sendMessage, validEmail } from './google';
@@ -56,6 +58,16 @@ export function view(p: Project) {
     chat: p.chat ?? [],
     gemini: !geminiConfigured(),
   };
+}
+
+/** The outreach CRM the Vobiz chat can see; null for any other plan, or when it cannot be read (the chat then works without it). */
+async function crmCtx(ws: string, p: Project): Promise<CrmCtx | undefined> {
+  if (!p.isVobiz) return undefined;
+  try {
+    return { c: await loadCrm(ws), gmail: { connected: (await gmailStatus(ws)).connected } };
+  } catch {
+    return undefined;
+  }
 }
 
 export async function act(ws: string, id: string, action: string, b: any) {
@@ -227,7 +239,7 @@ export async function act(ws: string, id: string, action: string, b: any) {
         .filter((m: any) => (m?.role === 'user' || m?.role === 'model') && typeof m.text === 'string')
         .slice(-12)
         .map((m: any) => ({ role: m.role as 'user' | 'model', text: m.text.slice(0, 4000) }));
-      const t = await chatTurn(p, message, hist, !!b.web, String(b.screen ?? '').slice(0, 30));
+      const t = await chatTurn(p, message, hist, !!b.web, String(b.screen ?? '').slice(0, 30), undefined, undefined, await crmCtx(ws, p));
       return { ok: true, failed, reply: t.answer, evidence: t.evidence, proposals: t.proposals, dropped: t.dropped, warnings: t.warnings, sources: t.sources };
     }
 
@@ -260,12 +272,24 @@ export async function act(ws: string, id: string, action: string, b: any) {
 
     case 'apply': {
       // Re-check the proposal from scratch: the browser can send anything.
-      const v = await validateProposals([b.raw], p);
+      const v = await validateProposals([b.raw], p, undefined, await crmCtx(ws, p));
       const pr = v.ok[0];
       if (!pr) throw new Bad(v.dropped[0] ?? 'That change is no longer valid.');
       const a = pr.args;
       const sub = (action: string, body: object) => act(ws, id, action, body);
       switch (pr.type) {
+        case 'crm_sync': {
+          const r: any = await crmAct(ws, 'sync', {});
+          if (r.limited || r.failed) failed.push(r.why || 'Gmail limited the check; try again in a few minutes.');
+          return { ok: true, failed, done: pr.label, message: `checked ${r.checked} people: ${r.replied} replied, ${r.bounced} bounced` };
+        }
+        case 'crm_send': {
+          // the ids were chosen again by the server just now; send() skips anyone already done, so a second press cannot double-send
+          const r: any = await crmAct(ws, 'send', { mode: 'send', confirm: true, step: a.step, ids: a.ids });
+          const res = r.results as { name: string; status: string; note: string }[];
+          failed.push(...res.filter((x) => x.status === 'failed' || /^Blocked/.test(x.note)).map((x) => `${x.name}: ${x.note}`).slice(0, 5));
+          return { ok: true, failed, done: pr.label, message: `sent ${res.filter((x) => x.status === 'sent').length} of ${res.length} emails` };
+        }
         case 'add_countries': await sub('regions', { op: 'add_countries', iso3s: a.iso3s }); break;
         case 'add_region': await sub('regions', { op: 'add_preset', id: a.id }); break;
         case 'add_competitor':

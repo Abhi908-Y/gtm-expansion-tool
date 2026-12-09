@@ -11,6 +11,8 @@ type Props = { st: State; post: (a: string, b?: object) => Promise<any>; run: (l
 
 const SUGGEST = ['Which countries should we enter first, and why?', 'Why are some countries marked "Fix coverage first"?', 'Which accounts should I contact first?', 'Explain what I am looking at on this screen.', 'What are the biggest risks in this plan?'];
 
+const CRM_SUGGEST = ['How many replies do we have, and from whom?', 'What is happening in our outreach right now?', 'Check Gmail for new replies', 'Send the day-3 follow-up email to everyone we already emailed', ...SUGGEST.slice(0, 2)];
+
 /** Very small markdown: **bold** and "- " or "* " bullet lines. Built from React elements, never raw HTML. */
 function Md({ text }: { text: string }) {
   const inline = (s: string) => s.split(/(\*\*[^*]+\*\*)/g).map((t, i) => (t.startsWith('**') && t.endsWith('**') ? <b key={i}>{t.slice(2, -2)}</b> : t));
@@ -100,13 +102,20 @@ export default function AskPanel({ st, post, run, busy, screen, planId, startRes
       else if (pr.type === 'research') startResearch();
       else {
         let failed: string[] = [];
+        let message = '';
         await run('Applying your change', async () => {
-          failed = (await post('apply', { raw: pr.raw })).failed ?? [];
+          const r = await post('apply', { raw: pr.raw });
+          failed = r.failed ?? [];
+          message = r.message ?? '';
         });
         // New countries or regions need their scoring, accounts and playbooks: start the research for them.
         if (pr.type === 'add_countries' || pr.type === 'add_region') startResearch();
         if (failed.length) {
-          mark(mi, pr.id, 'partial: ' + failed.join('; '));
+          mark(mi, pr.id, 'partial: ' + [message, ...failed].filter(Boolean).join('; '));
+          return;
+        }
+        if (message) {
+          mark(mi, pr.id, 'done: ' + message);
           return;
         }
       }
@@ -142,7 +151,7 @@ export default function AskPanel({ st, post, run, busy, screen, planId, startRes
                 {msgs.length === 0 && (
                   <div className="stack">
                     <p className="muted small">Ask about anything in this plan. It answers from the plan’s data and your notes.</p>
-                    <div className="chips">{SUGGEST.map((s) => <button key={s} className="chip" disabled={!st.gemini || thinking} onClick={() => ask(s)}>{s}</button>)}</div>
+                    <div className="chips">{(planId === 'vobiz' ? CRM_SUGGEST : SUGGEST).map((s) => <button key={s} className="chip" disabled={!st.gemini || thinking} onClick={() => ask(s)}>{s}</button>)}</div>
                   </div>
                 )}
                 {msgs.map((m, i) => (
@@ -158,7 +167,7 @@ export default function AskPanel({ st, post, run, busy, screen, planId, startRes
                           <b>{pr.label}</b>
                           {pr.why && <div className="muted">{pr.why}</div>}
                           {pr.warn && <div className="note warn small">{pr.warn}</div>}
-                          {state === 'done' ? <span className="pill good">Done</span> : state === 'skipped' ? <span className="faint">Skipped</span> : state.startsWith('partial') || state.startsWith('error') ? <div className="note bad small">{state}</div> : (
+                          {state.startsWith('done') ? <span className="pill good">Done{state.slice(4)}</span> : state === 'skipped' ? <span className="faint">Skipped</span> : state.startsWith('partial') || state.startsWith('error') ? <div className="note bad small">{state}</div> : (
                             <div className="row" style={{ marginTop: 6 }}>
                               <button className="btn sm primary" disabled={state === 'working' || (!!busy && pr.type !== 'export')} onClick={() => doIt(i, pr)}>{state === 'working' ? 'Working…' : 'Do it'}</button>
                               <button className="btn sm ghost" disabled={state === 'working'} onClick={() => mark(i, pr.id, 'skipped')}>Not now</button>

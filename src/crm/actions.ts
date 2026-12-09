@@ -25,6 +25,7 @@ async function load(ws: string): Promise<Crm> {
   const d = await getDoc<Crm>(ws, KEY);
   return d ? { ...base, ...d, settings: { ...base.settings, ...d.settings }, sequences: { ...base.sequences, ...d.sequences } } : base;
 }
+export const loadCrm = load; // the Ask AI chat reads the same document
 const save = (ws: string, c: Crm) => putDoc(ws, KEY, c);
 const note = (l: Lead, channel: LogEntry['channel'], text: string) => (l.log.push({ at: new Date().toISOString(), channel, text }), l.log.length > 200 && l.log.splice(0, l.log.length - 200));
 
