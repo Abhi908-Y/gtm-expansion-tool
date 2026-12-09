@@ -34,6 +34,8 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const [sector, setSector] = useState('');
   const [onlyNew, setOnlyNew] = useState(false);
   const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(100); // rows drawn per category: drawing all of them made the page slow
+  useEffect(() => setLimit(100), [region, tab, cat, sector, onlyNew, q]);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState<Panel>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
@@ -107,6 +109,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
 
   // accounts the recheck found are part of the list, tagged New until you have seen them
   const all = useMemo<Account[]>(() => [...accounts, ...(crm?.found ?? []).map((f) => ({ region: f.region, kind: f.kind, sector: f.sector, industry: f.sector, company: f.company, country: f.country, profile: f.what, website: f.website, signal: f.signal ?? '', strength: 'medium' as const, strengthLabel: f.via === 'apollo' ? 'Found in Apollo' : 'Found by recheck', source: f.via === 'apollo' ? 'found-apollo' : 'found-web', sourceUrl: f.sourceUrl, quote: f.quote, isNew: !f.seen, foundId: f.id }))], [accounts, crm?.found]);
+  const regionCount = useMemo(() => (crm ? Object.fromEntries([...REGIONS, ALL].map((r) => [r, buildRows(all, crm, r === ALL ? undefined : r).length])) : {}) as Record<string, number>, [all, crm]);
   const signalFor = useCallback((company: string) => { const a = all.find((x) => sameCompany(x.company, company)); return a ? signalLine(a) : ''; }, [all]);
 
   const regionRows = useMemo(() => (crm ? buildRows(all, crm, only) : []), [all, crm, only]);
@@ -144,8 +147,9 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
           <div className="card scroll">
             <table className="otable" style={{ minWidth: 1220 }}>
               <thead><tr><th /><th>Company</th><th>Signals: why they fit</th><th>Channel fit</th><th>Contact</th><th>Email</th><th>LinkedIn</th><th>Level</th><th>Outreach</th><th>Reply</th></tr></thead>
-              <tbody>{list.map((r) => rowView(r))}</tbody>
+              <tbody>{list.slice(0, limit).map((r) => rowView(r))}</tbody>
             </table>
+            {list.length > limit && <button className="linkbtn" style={{ margin: 12 }} onClick={() => setLimit(limit + 100)}>Show 100 more ({list.length - limit} not shown)</button>}
           </div>
         )}
       </>
@@ -215,7 +219,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
       {sub === 'table' && (!crm ? (err ? null : <p className="busy">Loading your outreach list</p>) : (
         <>
           <div className="tabs" role="tablist" aria-label="Region">
-            {[...REGIONS, ALL].map((r) => <button key={r} role="tab" aria-selected={region === r} className={`tab ${region === r ? 'on' : ''}`} onClick={() => { setRegion(r); setTab('all'); setSector(''); setSel(new Set()); }}>{r}<span>{buildRows(all, crm, r === ALL ? undefined : r).length}</span></button>)}
+            {[...REGIONS, ALL].map((r) => <button key={r} role="tab" aria-selected={region === r} className={`tab ${region === r ? 'on' : ''}`} onClick={() => { setRegion(r); setTab('all'); setSector(''); setSel(new Set()); }}>{r}<span>{regionCount[r]}</span></button>)}
           </div>
 
           {newCount > 0 && (
