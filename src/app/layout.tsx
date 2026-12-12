@@ -3,6 +3,7 @@ import { Inter, Space_Grotesk } from 'next/font/google';
 import Link from 'next/link';
 import './globals.css';
 import ThemeToggle from '@/components/ThemeToggle';
+import VobizLogo from '@/components/VobizLogo';
 
 const body = Inter({ subsets: ['latin'], variable: '--font-body' });
 const display = Space_Grotesk({ subsets: ['latin'], variable: '--font-display', weight: ['500', '600', '700'] });
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="topbar">
           <div className="in">
-            <Link href="/" className="brand"><span className="mark" aria-hidden="true" />GTM Expansion</Link>
+            <Link href="/" className="brand" aria-label="Vobiz, GTM Expansion"><VobizLogo size={20} /><span className="sub">GTM Expansion</span></Link>
             <div className="row" style={{ gap: 8 }}><Link href="/vobiz" className="btn sm ghost">Vobiz AI</Link><ThemeToggle /><Link href="/#start" className="btn sm">New plan</Link></div>
           </div>
         </header>

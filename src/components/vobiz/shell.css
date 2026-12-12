@@ -1,6 +1,7 @@
 /* The Vobiz hub: a step sidebar like the project page, and a work area. Uses the app's own colours. */
 .hbs { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: calc(100vh - 53px); }
-.hbs-side { border-right: 1px solid var(--line); background: var(--panel); padding: 22px 18px 28px; position: sticky; top: 53px; height: calc(100vh - 53px); overflow-y: auto; }
+.hbs-side { border-right: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); padding: 22px 18px 28px; position: sticky; top: 53px; height: calc(100vh - 53px); overflow-y: auto; }
+.hbs-logo { margin: 0 0 14px }
 .hbs-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin: 0 0 4px }
 .hbs-title { font-family: var(--display); font-size: 20px; line-height: 1.2; font-weight: 700; margin: 0 0 4px }
 .hbs-sub { color: var(--muted); font-size: 12px; margin: 0 0 16px }
@@ -15,7 +16,7 @@
 .hbs-nav.route::before { content: ''; position: absolute; left: 17px; top: 14px; bottom: 14px; width: 2px; background: var(--line) }
 .hbs-link { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); padding: 6px 7px; border-radius: 8px; position: relative }
 .hbs-link:hover { background: var(--panel-2) }
-.hbs-link[aria-current='page'] { background: var(--accent-soft); font-weight: 600 }
+.hbs-link[aria-current='page'] { background: var(--panel); color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(17, 7, 3, .1) }
 .hbs-sublink .hbs-link { padding-left: 30px; font-size: 12.5px }
 .hbs-node { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; border: 2px solid var(--faint); color: var(--faint); background: var(--panel); position: relative; z-index: 1 }
 .hbs-node.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }

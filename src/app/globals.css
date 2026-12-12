@@ -1,7 +1,7 @@
-/* Layout: sticky top bar; plan pages are a step sidebar + work area; cards on a quiet neutral ground. Teal = action, amber = estimate. */
+/* Layout: sticky top bar; plan pages are a step sidebar + work area; cards on a quiet neutral ground. Vobiz orange = action, amber = estimate. */
 :root {
-  --bg: #f3f5f7; --panel: #ffffff; --panel-2: #f8fafb; --ink: #0d1b2a; --muted: #5b6b7c; --faint: #8796a6; --line: #e1e6eb;
-  --accent: #0f766e; --accent-ink: #ffffff; --accent-soft: #e2f3f0;
+  --bg: #faf7f5; --panel: #ffffff; --panel-2: #fbf8f6; --ink: #110703; --muted: #5f5853; --faint: #8a7d76; --line: #e6dfdb;
+  --accent: #d13800; --accent-ink: #ffffff; --accent-soft: #fff0e8;
   --good: #157f3b; --good-bg: #e3f5e9; --info: #1d5fd1; --info-bg: #e7efff; --warn: #9a6100; --warn-bg: #fdf1d8; --bad: #b42318; --bad-bg: #fde8e6;
   --shadow: 0 1px 2px rgba(13, 27, 42, .06), 0 1px 1px rgba(13, 27, 42, .04);
   --radius: 10px;
@@ -10,15 +10,15 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-  --bg: #0b1117; --panel: #121a22; --panel-2: #17212b; --ink: #e6edf3; --muted: #9aa9b8; --faint: #6f7f8f; --line: #23303c;
-  --accent: #2cc2ad; --accent-ink: #04231f; --accent-soft: #10302c;
+  --bg: #120b08; --panel: #1b1310; --panel-2: #231915; --ink: #f3ebe6; --muted: #b8aaa2; --faint: #8a7d76; --line: #33271f;
+  --accent: #ff8a57; --accent-ink: #1a0a02; --accent-soft: #33180c;
   --good: #5ad58a; --good-bg: #12301e; --info: #86adff; --info-bg: #152340; --warn: #f3b74a; --warn-bg: #33270f; --bad: #ff8f85; --bad-bg: #3a1714;
   --shadow: none; color-scheme: dark;
   }
 }
 :root[data-theme='dark'] {
-  --bg: #0b1117; --panel: #121a22; --panel-2: #17212b; --ink: #e6edf3; --muted: #9aa9b8; --faint: #6f7f8f; --line: #23303c;
-  --accent: #2cc2ad; --accent-ink: #04231f; --accent-soft: #10302c;
+  --bg: #120b08; --panel: #1b1310; --panel-2: #231915; --ink: #f3ebe6; --muted: #b8aaa2; --faint: #8a7d76; --line: #33271f;
+  --accent: #ff8a57; --accent-ink: #1a0a02; --accent-soft: #33180c;
   --good: #5ad58a; --good-bg: #12301e; --info: #86adff; --info-bg: #152340; --warn: #f3b74a; --warn-bg: #33270f; --bad: #ff8f85; --bad-bg: #3a1714;
   --shadow: none; color-scheme: dark;
 }
@@ -38,8 +38,9 @@ p { margin: 0 }
 .topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line) }
 .topbar .in { max-width: 1320px; margin: 0 auto; padding: 10px max(16px, 2.5vw); display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none; font-family: var(--display); font-weight: 700; font-size: 16px }
-.brand .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); position: relative }
-.brand .mark::after { content: ''; position: absolute; inset: 6px 5px 6px 9px; border-left: 2px solid var(--accent-ink); border-top: 2px solid var(--accent-ink); transform: rotate(45deg) }
+.vlogo { display: inline-flex; align-items: center; gap: 7px; line-height: 1 }
+.vword { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; color: var(--ink) }
+.brand .sub { font-weight: 500; font-size: 13px; color: var(--muted); padding-left: 10px; margin-left: 3px; border-left: 1px solid var(--line) }
 
 /* buttons and inputs */
 .btn { font: 500 13px/1 var(--body); padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap }

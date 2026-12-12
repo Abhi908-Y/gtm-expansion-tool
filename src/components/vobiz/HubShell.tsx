@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import VobizLogo from '../VobizLogo';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 type Item = [step: string, text: string, status: 'done' | 'doing' | 'todo', note?: string];
@@ -69,7 +70,7 @@ export default function HubShell({ nodes, checklist }: { nodes: Record<string, R
   return (
     <div className={`hbs ${open ? 'open' : ''}`}>
       <aside className="hbs-side" id="hub-nav" aria-label="Project navigation">
-        <p className="hbs-eyebrow">Vobiz.ai</p>
+        <div className="hbs-logo"><VobizLogo size={24} /></div>
         <h1 className="hbs-title">Vobiz AI International Expansion Strategy</h1>
         <p className="hbs-sub">Mesa Business Strategy Lab. Abhishek Yadav and Swapnil Bhatt</p>
         <div className="hbs-meter" aria-live="polite">
