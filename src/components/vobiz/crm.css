@@ -99,3 +99,28 @@
 .win textarea, .win input:not([type=checkbox]) { width: 100% }
 .crm .bar { height: 8px; border-radius: 8px; background: var(--line); overflow: hidden }
 .crm .bar i { display: block; height: 100%; background: var(--accent) }
+
+/* All regions summary, in Vobiz orange; scoped here so the rest of the tool keeps its own accent */
+.crm .dash { --vb: #e83c00; --vb2: #f0663a; --vb3: #ff8a57; --vb4: #ffb48f; display: grid; gap: 10px; margin-bottom: 14px }
+.crm .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px }
+.crm .dash-k { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px }
+.crm .dash-k small { display: block; font-size: 12px; color: var(--muted) }
+.crm .dash-k strong { display: block; font: 500 26px var(--display); margin: 4px 0 2px; color: var(--ink) }
+.crm .dash-k em { font-style: normal; font-size: 12px; color: var(--muted) }
+.crm .dash-k.hot { background: var(--vb); border-color: var(--vb) }
+.crm .dash-k.hot small, .crm .dash-k.hot em { color: #ffe2d4 }
+.crm .dash-k.hot strong { color: #fff }
+.crm .dash-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px }
+@media (max-width: 760px) { .crm .dash-row { grid-template-columns: 1fr } }
+.crm .dash-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px }
+.crm .dash-card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500 }
+.crm .dash-f { margin-bottom: 8px; font-size: 12px }
+.crm .dash-f > div:first-child { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 3px }
+.crm .dash-f b { color: var(--ink); font-weight: 500 }
+.crm .dash-f .bar { height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--vb) 12%, transparent); overflow: hidden }
+.crm .dash-f .bar i { display: block; height: 100%; border-radius: 5px }
+.crm .dash-f .s0 { background: var(--vb) } .crm .dash-f .s1 { background: var(--vb2) } .crm .dash-f .s2 { background: var(--vb3) } .crm .dash-f .s3 { background: var(--vb4) }
+.crm .dash-split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 6px 0 4px }
+.crm .dash-split i { background: var(--vb) } .crm .dash-split i.alt { background: var(--vb4) }
+.crm .dash-lg { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 0 }
+.crm .dash-rg { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; margin: 0; border-top: 1px solid var(--line) }

@@ -6,6 +6,7 @@ import { type Gmail, type Known, type Prefill, crmApi, localToday } from './api'
 import CompanyWindow from './CompanyWindow';
 import { EmailModal, LinkedInModal, WhatsAppModal } from './CrmModals';
 import CrmSetup from './CrmSetup';
+import AllRegionsDash from './AllRegionsDash';
 import ApolloContacts from './ApolloContacts';
 import { AddPanel, EditPanel, ImportPanel } from './Panels';
 import Recheck from './Recheck';
@@ -232,6 +233,8 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
               <button className="linkbtn" onClick={() => act(() => crmApi('foundSeen', { ids: (crm.found ?? []).filter((f) => !only || f.region === only).map((f) => f.id) }))}>Mark all as seen</button>
             </div>
           )}
+
+          {region === ALL && <AllRegionsDash companies={companies} contacts={people.length} level1={reached(1)} level2={reached(2)} replied={replied} linkedin={onLinkedIn} email={onEmail} repliesByRegion={REGIONS.map((g) => [g, people.filter((r) => r.region === g && (r.lead!.reply || ['replied', 'meeting', 'pilot', 'won'].includes(r.lead!.stage))).length])} />}
 
           <div className="stats">
             {[['Companies', companies], ['People with email', withEmail], ['Reached on LinkedIn', onLinkedIn], ['Emailed', onEmail], ['Level 1 connected', reached(1)], ['Level 2 connected', reached(2)], ['Level 3 connected', reached(3)], ['Replied', replied], ['Meetings', meetings]].map(([k, v]) => <div className="stat" key={String(k)}><b>{v}</b><span>{k}</span></div>)}
