@@ -46,6 +46,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const syncing = useRef(false);
 
   const [loadedAt, setLoadedAt] = useState('');
+  const [viewOnly, setViewOnly] = useState(false);
   const idle = useRef(true); // false while a request or a panel is open, so the 5-minute reload never replaces what you are working on
 
   const refresh = useCallback(async () => {
@@ -54,6 +55,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
     setLoadedAt(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
     setGmail(r.gmail);
     setApollo(!!r.apollo);
+    setViewOnly(!!r.viewOnly);
     return r as { crm: Crm; gmail: Gmail };
   }, []);
 
@@ -211,6 +213,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
         <button className="btn sm" onClick={() => setPanel({ t: 'import' })}>Import from Apollo (CSV)</button>
         <button className="btn sm" onClick={() => setPanel({ t: 'add' })}>Add a person</button>
       </div>
+      {viewOnly && <div className="note info" role="status" style={{ marginBottom: 10 }}><b>View-only.</b> You are seeing the team’s live Outreach CRM. Sending email and making changes are switched off on this link.</div>}
       {err && <div className="note bad" role="alert" style={{ marginBottom: 10 }}>{err}</div>}
       {msg && <div className="note info" role="status" style={{ marginBottom: 10 }}>{msg}</div>}
 

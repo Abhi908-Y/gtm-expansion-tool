@@ -17,5 +17,6 @@ export const POST = (req: Request, ctx: { params: Promise<{ action: string }> })
     }
     const { ws, viewOnly } = await crmWorkspace();
     if (viewOnly && !VIEW_ONLY_OK.includes(action)) throw new Bad('This is a view-only link. Only the owner can send email or change the CRM.', 403);
-    return crmAct(ws, action, body);
+    const r = await crmAct(ws, action, body);
+    return viewOnly ? { ...(r as object), viewOnly: true } : r; // the page shows a view-only banner
   });
