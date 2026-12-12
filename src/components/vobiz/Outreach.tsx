@@ -127,7 +127,6 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   const companies = new Set(regionRows.map((r) => normName(r.company))).size;
   const reached = (n: number) => people.filter((r) => connectedLevel(r.lead!, crm!.sequences) >= n).length;
   const replied = people.filter((r) => r.lead!.reply || ['replied', 'meeting', 'pilot', 'won'].includes(r.lead!.stage)).length;
-  const meetings = people.filter((r) => ['meeting', 'pilot', 'won'].includes(r.lead!.stage)).length;
   const withEmail = people.filter((r) => r.lead!.email).length;
   const onLinkedIn = people.filter((r) => reachedOn(r.lead!, crm!.sequences, 'linkedin')).length;
   const onEmail = people.filter((r) => reachedOn(r.lead!, crm!.sequences, 'email')).length;
@@ -234,11 +233,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
             </div>
           )}
 
-          {region === ALL && <AllRegionsDash companies={companies} contacts={people.length} level1={reached(1)} level2={reached(2)} replied={replied} linkedin={onLinkedIn} email={onEmail} repliesByRegion={REGIONS.map((g) => [g, people.filter((r) => r.region === g && (r.lead!.reply || ['replied', 'meeting', 'pilot', 'won'].includes(r.lead!.stage))).length])} />}
-
-          <div className="stats">
-            {[['Companies', companies], ['People with email', withEmail], ['Reached on LinkedIn', onLinkedIn], ['Emailed', onEmail], ['Level 1 connected', reached(1)], ['Level 2 connected', reached(2)], ['Level 3 connected', reached(3)], ['Replied', replied], ['Meetings', meetings]].map(([k, v]) => <div className="stat" key={String(k)}><b>{v}</b><span>{k}</span></div>)}
-          </div>
+          <AllRegionsDash companies={companies} contacts={people.length} withEmail={withEmail} level1={reached(1)} level2={reached(2)} replied={replied} linkedin={onLinkedIn} email={onEmail} splitTitle={region === ALL ? 'Replies by region' : 'Replies by type'} split={(region === ALL ? REGIONS.map((g) => [g, (r: Row) => r.region === g] as const) : ([['Partner', 'partner'], ['Customer', 'enterprise']] as const).map(([n, k]) => [n, (r: Row) => r.kind === k] as const)).map(([n, f]) => [n, people.filter((r) => f(r) && (r.lead!.reply || ['replied', 'meeting', 'pilot', 'won'].includes(r.lead!.stage))).length])} />
 
           <div className="tabs stage" role="tablist" aria-label="Connection stage">
             {[...STAGE_TABS, { id: 'li', label: 'Reached on LinkedIn' }, { id: 'em', label: 'Emailed' }].map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id as typeof tab)}>{t.label}<span>{tabCount(t.id as typeof tab)}</span></button>)}
