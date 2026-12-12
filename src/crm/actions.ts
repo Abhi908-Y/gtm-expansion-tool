@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { getDoc, putDoc } from '../db';
 import { Bad } from '../errors';
+import { SHARE_UNTIL } from '../web';
 import { accessFor, buildRaw, createDraft, disconnect, getThread, gmailStatus, profileEmail, sendRaw, threadsWithMailSince, validEmail } from '../google';
 import { apolloOn, askAssistant, findDomain, pickPeople, reveal, searchCompanies, searchPeople } from '../vobiz/apollo';
 import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
@@ -339,6 +340,14 @@ export async function crmAct(ws: string, action: string, b: any) {
       }
       await save(ws, c);
       return { ok: true, token: c.shareToken ?? null };
+    }
+
+    case 'publicView': {
+      // show this CRM, view-only, to everyone who opens the tool (see crmWorkspace); while it is on, only this workspace can change it
+      const cur = (await getDoc<{ ws?: string }>('_public', 'crm'))?.ws;
+      if (cur && cur !== ws && Date.now() < SHARE_UNTIL) throw new Bad('Another CRM is already shared.', 403);
+      await putDoc('_public', 'crm', b.op === 'off' ? {} : { ws });
+      return { ok: true, on: b.op !== 'off' };
     }
 
     case 'foundAdd': {

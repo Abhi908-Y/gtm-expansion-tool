@@ -1,6 +1,6 @@
 import { crmAct } from '@/crm/actions';
 import { Bad } from '@/errors';
-import { handle, workspace } from '@/web';
+import { VIEW_ONLY_OK, crmWorkspace, handle } from '@/web';
 
 export const maxDuration = 300; // sending 40 emails, one every half second, plus Gmail's own time
 
@@ -15,5 +15,7 @@ export const POST = (req: Request, ctx: { params: Promise<{ action: string }> })
     } catch {
       throw new Bad('Invalid request');
     }
-    return crmAct(await workspace(), action, body);
+    const { ws, viewOnly } = await crmWorkspace();
+    if (viewOnly && !VIEW_ONLY_OK.includes(action)) throw new Bad('This is a view-only link. Only the owner can send email or change the CRM.', 403);
+    return crmAct(ws, action, body);
   });

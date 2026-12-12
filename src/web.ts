@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { getDoc } from './db';
 import { Bad } from './errors';
 
 const COOKIE = 'gtm_ws';
@@ -18,6 +19,18 @@ export async function workspace() {
   const id = randomBytes(16).toString('hex');
   jar.set(COOKIE, id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 60 * 60 * 24 * 365, path: '/' });
   return id;
+}
+
+// shortcut: one CRM shown view-only to every visitor, turned on from its owner's browser (CRM action 'publicView'), and off by itself after Tuesday 15 Dec, India time
+export const SHARE_UNTIL = Date.parse('2026-12-16T00:00:00+05:30');
+export const VIEW_ONLY_OK = ['load', 'sync']; // viewers may read the CRM and pick up new replies, nothing else
+export const publicCrm = async () => valid((await getDoc<{ ws?: string }>('_public', 'crm'))?.ws);
+
+/** The CRM workspace for this request: the shared one, view-only, for everyone but its owner while sharing is on; otherwise the visitor's own. */
+export async function crmWorkspace(now = Date.now()) {
+  const shared = now < SHARE_UNTIL ? await publicCrm() : null;
+  if (shared && (await peekWorkspace()) !== shared) return { ws: shared, viewOnly: true };
+  return { ws: await workspace(), viewOnly: false };
 }
 
 export async function handle(fn: () => Promise<unknown>) {
