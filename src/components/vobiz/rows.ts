@@ -1,8 +1,11 @@
 // The outreach table's rows: every target company, with the person we reach at it (if any). Shared by the screen and the Excel file so they always agree.
-import { type Crm, type Kind, type Lead, normName, stageTab } from '@/crm/model';
+import { type Crm, type Found, type Kind, type Lead, normName, stageTab } from '@/crm/model';
 
 export type Account = { region: string; kind: Kind; sector: string; industry?: string; company: string; country: string; profile?: string; website?: string; signal: string; strength: 'high' | 'medium' | 'low' | 'gap'; strengthLabel: string; source: string; competitor?: string; tier?: string; sourceUrl?: string; quote?: string; isNew?: boolean; foundId?: string };
 export type Row = { key: string; region: string; kind: Kind; sector: string; company: string; country: string; website?: string; signals: { text: string; href?: string }[]; strengthLabel?: string; source: string; isNew: boolean; foundId?: string; lead?: Lead };
+
+/** The research list plus the accounts the recheck found, tagged New until seen. */
+export const withFound = (accounts: Account[], found: Found[] = []): Account[] => [...accounts, ...found.map((f) => ({ region: f.region, kind: f.kind, sector: f.sector, industry: f.sector, company: f.company, country: f.country, profile: f.what, website: f.website, signal: f.signal ?? '', strength: 'medium' as const, strengthLabel: f.via === 'apollo' ? 'Found in Apollo' : 'Found by recheck', source: f.via === 'apollo' ? 'found-apollo' : 'found-web', sourceUrl: f.sourceUrl, quote: f.quote, isNew: !f.seen, foundId: f.id }))];
 
 /** People at a company: names match exactly or one starts with the other ("Kata.ai" and "Kata.ai Pte"). */
 export const sameCompany = (a: string, b: string) => {

@@ -11,7 +11,7 @@ import ApolloContacts from './ApolloContacts';
 import { AddPanel, EditPanel, ImportPanel } from './Panels';
 import Recheck from './Recheck';
 import SharePanel from './SharePanel';
-import { type Account, type Row, buildRows, sameCompany, signalLine, tabOf } from './rows';
+import { type Account, type Row, buildRows, sameCompany, signalLine, tabOf, withFound } from './rows';
 import { trackerFile } from './tracker';
 
 type Panel = null | { t: 'apollo' } | { t: 'share' } | { t: 'import' } | { t: 'add' } | { t: 'edit' } | { t: 'recheck' } | { t: 'email'; ids: string[]; step?: string } | { t: 'linkedin'; ids: string[]; step?: string } | { t: 'whatsapp'; ids: string[] };
@@ -111,7 +111,7 @@ export default function Outreach({ accounts, known }: { accounts: Account[]; kno
   };
 
   // accounts the recheck found are part of the list, tagged New until you have seen them
-  const all = useMemo<Account[]>(() => [...accounts, ...(crm?.found ?? []).map((f) => ({ region: f.region, kind: f.kind, sector: f.sector, industry: f.sector, company: f.company, country: f.country, profile: f.what, website: f.website, signal: f.signal ?? '', strength: 'medium' as const, strengthLabel: f.via === 'apollo' ? 'Found in Apollo' : 'Found by recheck', source: f.via === 'apollo' ? 'found-apollo' : 'found-web', sourceUrl: f.sourceUrl, quote: f.quote, isNew: !f.seen, foundId: f.id }))], [accounts, crm?.found]);
+  const all = useMemo<Account[]>(() => withFound(accounts, crm?.found), [accounts, crm?.found]);
   const regionCount = useMemo(() => (crm ? Object.fromEntries([...REGIONS, ALL].map((r) => [r, buildRows(all, crm, r === ALL ? undefined : r).length])) : {}) as Record<string, number>, [all, crm]);
   const signalFor = useCallback((company: string) => { const a = all.find((x) => sameCompany(x.company, company)); return a ? signalLine(a) : ''; }, [all]);
 
