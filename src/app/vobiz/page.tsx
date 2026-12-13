@@ -3,7 +3,7 @@ import { view } from '@/actions';
 import HubShell from '@/components/vobiz/HubShell';
 import { CompetitorPanel, PlaybookPanel, RegionPanel } from '@/components/vobiz/ToolPanel';
 import PartnerShortlist from '@/components/vobiz/PartnerShortlist';
-import PricingBenchmark from '@/components/vobiz/PricingBenchmark';
+import CompetitorPricing from '@/components/vobiz/CompetitorPricing';
 import Scorecard from '@/components/vobiz/Scorecard';
 import VobizChat from '@/components/vobiz/VobizChat';
 import VobizCustomers from '@/components/vobiz/VobizCustomers';
@@ -36,11 +36,20 @@ export default function VobizHub() {
   nodes['middle-east'] = <Page id="middle-east"><RegionPanel st={st} region="Middle East" /></Page>;
   nodes['europe'] = <Page id="europe"><RegionPanel st={st} region="Europe" /></Page>;
   nodes['southeast-asia'] = <Page id="southeast-asia"><RegionPanel st={st} region="Southeast Asia" /></Page>;
-  nodes['competitors'] = <Page id="competitors"><CompetitorPanel st={st} /></Page>;
+  // the pricing benchmark sits inside Competitor intelligence, just before the key takeaways
+  const [compTop, compEnd] = html['competitors'].split('<h2>Key takeaways</h2>');
+  const compCls = `hb-content hb-view ${meta['competitors'] ? `hb-${meta['competitors']}` : ''}`;
+  nodes['competitors'] = (
+    <>
+      <div className={compCls} dangerouslySetInnerHTML={{ __html: compTop }} />
+      <CompetitorPricing />
+      <div className={compCls} dangerouslySetInnerHTML={{ __html: `<h2>Key takeaways</h2>${compEnd}` }} />
+      <CompetitorPanel st={st} />
+    </>
+  );
   nodes['playbook'] = <Page id="playbook"><PlaybookPanel st={st} /></Page>;
   nodes['customers'] = <VobizCustomers />;
   nodes['scorecard'] = <Scorecard />;
-  nodes['pricing'] = <PricingBenchmark />;
   nodes['shortlist'] = <PartnerShortlist />;
   return (
     <>

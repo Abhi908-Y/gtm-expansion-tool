@@ -25,7 +25,6 @@ const STEPS: { id: string; n?: number; label: string; sub?: boolean }[] = [
 // pages that map to the brief's expected outputs, below the eight steps
 const EXTRA = [
   { id: 'scorecard', label: 'Brief scorecard' },
-  { id: 'pricing', label: 'Pricing benchmark' },
   { id: 'shortlist', label: 'Partner shortlist' },
 ];
 const WIDE = new Set(['customers', 'scorecard', 'shortlist']);
