@@ -47,10 +47,19 @@ export default function VobizHub() {
       <CompetitorPanel st={st} />
     </>
   );
+  // the partner shortlist sits inside Channel partnerships, just before its "Still to do"
+  const [partTop, partEnd] = html['partners'].split('<h2>Still to do</h2>');
+  const partCls = `hb-content hb-view ${meta['partners'] ? `hb-${meta['partners']}` : ''}`;
+  nodes['partners'] = (
+    <>
+      <div className={partCls} dangerouslySetInnerHTML={{ __html: partTop }} />
+      <PartnerShortlist />
+      <div className={partCls} dangerouslySetInnerHTML={{ __html: `<h2>Still to do</h2>${partEnd}` }} />
+    </>
+  );
   nodes['playbook'] = <Page id="playbook"><PlaybookPanel st={st} /></Page>;
   nodes['customers'] = <VobizCustomers />;
   nodes['scorecard'] = <Scorecard />;
-  nodes['shortlist'] = <PartnerShortlist />;
   return (
     <>
       <HubShell nodes={nodes} checklist={checklist as any} />

@@ -34,7 +34,8 @@ export default function PartnerShortlist() {
   const status = (c?: Row) => (!c?.lead ? 'No contact yet' : c.lead.bounced ? 'Bounced' : c.lead.reply ? 'Replied' : connectedLevel(c.lead, crm!.sequences) ? `Level ${connectedLevel(c.lead, crm!.sequences)}` : 'Not contacted');
 
   return (
-    <div className="hb-content">
+    <div className="hb-content hb-view">
+      <h2>Partner shortlist</h2>
       <p className="hb-lead">The brief asks for 30 to 50 partners shortlisted in each region. This is a proposed shortlist for Vobiz to confirm: the partner companies we found, ranked by how strong the fit signal is, then by whether we have a contact.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0 4px' }}>
         {REGIONS.map((r) => <button key={r} className={`btn sm ${r === region ? '' : 'ghost'}`} aria-pressed={r === region} onClick={() => setRegion(r)}>{r} · {lists[r].length}</button>)}

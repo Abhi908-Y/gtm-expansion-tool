@@ -46,7 +46,7 @@ export default function Scorecard() {
           <thead><tr><th>Brief asks for</th><th>Target</th><th>Where we are</th><th>Status</th><th /></tr></thead>
           <tbody>
             <tr><td><b>Target accounts</b></td><td>150–200 per region</td><td>{perRegion((s) => s.companies)}</td><td><Status s={accountsOk ? 'done' : 'doing'} text={accountsOk ? 'Above target' : 'Short in a region'} /></td><td><Go to="customers">Open CRM</Go></td></tr>
-            <tr><td><b>Partners</b></td><td>30–50 shortlisted per region</td><td>{n(tot.partners)} partner companies found ({perRegion((s) => s.partners)}); top 50 per region proposed</td><td><Status s="doing" text="Proposed" /></td><td><Go to="shortlist">Open shortlist</Go></td></tr>
+            <tr><td><b>Partners</b></td><td>30–50 shortlisted per region</td><td>{n(tot.partners)} partner companies found ({perRegion((s) => s.partners)}); top 50 per region proposed</td><td><Status s="doing" text="Proposed" /></td><td><Go to="partners">Open shortlist</Go></td></tr>
             <tr><td><b>Decision-makers</b></td><td>Contacts at each account</td><td>{n(tot.contacts)} contacts, {n(tot.withEmail)} with an email</td><td><Status s="done" /></td><td><Go to="customers">Open CRM</Go></td></tr>
             <tr><td><b>Market ranking</b></td><td>Countries and segments, three regions</td><td>Regions and countries ranked, with the gates and scores shown. Segments are not ranked yet</td><td><Status s="doing" /></td><td><Go to="target-markets">Open ranking</Go></td></tr>
             <tr><td><b>Competitor positioning</b></td><td>Global and regional players</td><td>Who competes where, by region, from desk research</td><td><Status s="doing" /></td><td><Go to="competitors">Open competitors</Go></td></tr>
@@ -66,7 +66,7 @@ export default function Scorecard() {
           <tbody>
             <tr><td><b>Where to enter first</b></td><td>Southeast Asia, then the Middle East, then Europe, with Singapore, the UAE and Germany the top-scoring countries.</td><td><Go to="target-markets">Open</Go></td></tr>
             <tr><td><b>Who to sell to</b></td><td>{n(tot.companies)} companies and {n(tot.contacts)} contacts, split between partners and customers.</td><td><Go to="customers">Open</Go></td></tr>
-            <tr><td><b>Who can sell with Vobiz</b></td><td>{n(tot.partners)} partner companies found, with a top-50 shortlist for each region for Vobiz to confirm. The terms for partners are still to be agreed.</td><td><Go to="shortlist">Open</Go></td></tr>
+            <tr><td><b>Who can sell with Vobiz</b></td><td>{n(tot.partners)} partner companies found, with a top-50 shortlist for each region for Vobiz to confirm. The terms for partners are still to be agreed.</td><td><Go to="partners">Open</Go></td></tr>
             <tr><td><b>How to acquire customers</b></td><td>Outbound on LinkedIn and email is running. Developer communities, events and ecosystem channels are listed but not yet tested.</td><td><Go to="channels">Open</Go></td></tr>
             <tr><td><b>How to turn it into revenue</b></td><td>A 90-day plan from meetings to pilots, proposals and customers. A revenue figure needs Vobiz&rsquo;s minutes per customer.</td><td><Go to="playbook">Open</Go></td></tr>
           </tbody>
