@@ -85,6 +85,12 @@ async function seed() {
 }
 
 describe('crm actions', () => {
+  it('keeps the LinkedIn reply count the owner sets by hand', async () => {
+    await expect(act('liReplies', { count: -1 })).rejects.toThrow('whole number');
+    await expect(act('liReplies', { count: 'x' })).rejects.toThrow('whole number');
+    await act('liReplies', { count: 3.9 });
+    expect((await act('load', {})).crm.linkedinReplies).toBe(3);
+  });
   it('keeps a rejected draft with its reasons, and sends nothing', async () => {
     const ada = (await seed()).find((l) => l.name === 'Ada Lovelace')!;
     await expect(act('reject', { id: ada.id, step: 'email-1', subject: 's', body: 'b' })).rejects.toThrow('Pick a reason');

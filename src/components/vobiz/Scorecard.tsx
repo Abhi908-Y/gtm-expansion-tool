@@ -53,7 +53,7 @@ export default function Scorecard() {
             <tr><td><b>Pricing benchmark</b></td><td>Against global and regional players</td><td>Vobiz against Twilio, Plivo, Telnyx and Infobip in 17 countries, plus local players by region</td><td><Status s="done" /></td><td><Go to="competitors">Open benchmark</Go></td></tr>
             <tr><td><b>Playbook</b></td><td>60–90 days, for each region</td><td>One 90-day plan and a playbook for each of the three regions</td><td><Status s="done" text="Drafted" /></td><td><Go to="playbook">Open playbook</Go></td></tr>
             <tr><td><b>Outreach</b></td><td>Tailored, approved conversations</td><td>{n(tot.l1)} people reached at Level 1 ({n(tot.li)} on LinkedIn, {n(tot.em)} by email); {n(tot.l2)} at Level 2</td><td><Status s="doing" /></td><td><Go to="customers">Open CRM</Go></td></tr>
-            <tr><td><b>Qualified conversations</b></td><td>Replies that are real</td><td>{n(tot.replied)} {tot.replied === 1 ? 'email reply' : 'email replies'} ({perRegion((s) => s.replied)}), plus 3 LinkedIn replies counted by hand</td><td><Status s="doing" /></td><td><Go to="customers">Open CRM</Go></td></tr>
+            <tr><td><b>Qualified conversations</b></td><td>Replies that are real</td><td>{n(tot.replied + (crm.linkedinReplies ?? 0))} replies: {n(tot.replied)} by email ({perRegion((s) => s.replied)}) and {n(crm.linkedinReplies ?? 0)} on LinkedIn, counted by hand</td><td><Status s="doing" /></td><td><Go to="customers">Open CRM</Go></td></tr>
             <tr><td><b>Meetings set up</b></td><td>Introductory meetings</td><td>{n(tot.meetings)} so far</td><td><Status s={tot.meetings ? 'doing' : 'todo'} /></td><td><Go to="customers">Open CRM</Go></td></tr>
           </tbody>
         </table>

@@ -216,6 +216,15 @@ export async function crmAct(ws: string, action: string, b: any) {
       return { ok: true };
     }
 
+    case 'liReplies': {
+      // LinkedIn replies cannot be read by the tool, so the owner keeps this count by hand
+      const n = Math.floor(Number(b.count));
+      if (!Number.isFinite(n) || n < 0 || n > 10000) throw new Bad('Enter a whole number from 0 to 10,000.');
+      c.linkedinReplies = n;
+      await save(ws, c);
+      return { ok: true, count: n };
+    }
+
     case 'reject': {
       // a rejected draft with the reasons, kept so the drafts can be improved from them; nothing is sent and the person is not changed
       const l = pick(c, ids([b.id]))[0];

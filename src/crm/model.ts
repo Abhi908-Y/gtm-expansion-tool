@@ -59,7 +59,7 @@ export type Found = { id: string; region: string; kind: Kind; sector: string; co
 export const REJECT_REASONS = ['Weak or generic opening', 'Too long', 'Too salesy', 'Wrong person or role', 'Claims Vobiz has not approved', 'Wrong offer or ask', 'Wrong tone', 'Other'] as const;
 export type Rejection = { id: string; leadId: string; company: string; person: string; kind: Kind; region: string; step: string; channel: 'email' | 'linkedin'; subject: string; body: string; score?: number; reasons: string[]; note: string; at: string };
 
-export type Crm = { v: 1; rejections?: Rejection[]; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings; found?: Found[]; dismissed?: string[]; lastCheck?: Record<string, string>; shareToken?: string };
+export type Crm = { v: 1; linkedinReplies?: number; rejections?: Rejection[]; leads: Lead[]; sequences: Record<Kind, Step[]>; settings: Settings; found?: Found[]; dismissed?: string[]; lastCheck?: Record<string, string>; shareToken?: string };
 
 /** Level 1 is the first touch (LinkedIn note, LinkedIn message, first email), level 2 the follow-up, level 3 the last offer. */
 export const levelOf = (s: Step): 1 | 2 | 3 => s.level ?? (['li-connect', 'li-message', 'email-1'].includes(s.id) ? 1 : s.id === 'email-2' ? 2 : s.id === 'email-3' ? 3 : s.day <= 3 ? 1 : s.day <= 5 ? 2 : 3);
