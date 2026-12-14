@@ -85,6 +85,17 @@ async function seed() {
 }
 
 describe('crm actions', () => {
+  it('keeps a rejected draft with its reasons, and sends nothing', async () => {
+    const ada = (await seed()).find((l) => l.name === 'Ada Lovelace')!;
+    await expect(act('reject', { id: ada.id, step: 'email-1', subject: 's', body: 'b' })).rejects.toThrow('Pick a reason');
+    await expect(act('reject', { id: ada.id, step: 'nope', reasons: ['Too long'] })).rejects.toThrow('No such step');
+    await act('reject', { id: ada.id, step: 'email-1', subject: 'hello', body: 'Hi Ada, a long draft', reasons: ['Too long', 'made up'], note: 'cut it in half' });
+    const crm = (await act('load', {})).crm;
+    expect(crm.rejections).toHaveLength(1);
+    expect(crm.rejections[0]).toMatchObject({ person: 'Ada Lovelace', step: 'email-1', channel: 'email', reasons: ['Too long'], note: 'cut it in half' });
+    expect(crm.leads.find((l: any) => l.id === ada.id).log.at(-1).text).toContain('Draft rejected');
+    expect(sent).toHaveLength(0);
+  });
   it('imports without duplicating, and a re-import keeps progress', async () => {
     const leads = await seed();
     const ada = leads.find((l) => l.name === 'Ada Lovelace')!;

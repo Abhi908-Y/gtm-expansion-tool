@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { COPY_WARNING, type Crm, type Lead, RUNNING, needsApproval, render, skipReason } from '@/crm/model';
 import { type Gmail, crmApi } from './api';
+import RejectDraft from './RejectDraft';
 
 const Box = ({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) => (
   <div className="crm-modal" role="dialog" aria-modal="true" aria-label={title}>
@@ -121,6 +122,7 @@ export function LinkedInModal({ crm, ids, step: first, onClose, reload }: { crm:
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [rejecting, setRejecting] = useState('');
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const queue = leads.filter((l) => l.linkedin && RUNNING.includes(l.stage) && !l.done[step] && !skip.has(l.id));
   const noLink = leads.filter((l) => !l.linkedin).length;
@@ -168,8 +170,10 @@ export function LinkedInModal({ crm, ids, step: first, onClose, reload }: { crm:
             <button className="btn" onClick={copy}>{copied ? 'Copied ✓' : 'Copy message'}</button>
             <a className="btn" href={cur.linkedin!.startsWith('http') ? cur.linkedin! : `https://${cur.linkedin}`} target="_blank" rel="noopener noreferrer">Open profile ↗</a>
             <button className="btn primary" disabled={busy} onClick={sent}>I sent it</button>
+            <button className="btn ghost" onClick={() => setRejecting(cur.id)}>Reject</button>
             <button className="btn ghost" onClick={() => setSkip(new Set(skip).add(cur.id))}>Skip</button>
           </div>
+          {rejecting === cur.id && <RejectDraft key={cur.id + step} leadId={cur.id} step={step} subject="" body={text.text} onCancel={() => setRejecting('')} onSaved={async () => { setRejecting(''); setSkip(new Set(skip).add(cur.id)); await reload(); }} />}
         </>
       ) : (
         <div className="note info small">{total ? 'Everyone in this queue is done for this step.' : 'Nobody here has a LinkedIn link.'}</div>

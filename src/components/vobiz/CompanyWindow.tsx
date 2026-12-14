@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { COPY_WARNING, type Crm, PASS_MARK, RUNNING, dueDate, levelOf, render, scoreDraft } from '@/crm/model';
 import { type Gmail, type Prefill, crmApi } from './api';
+import RejectDraft from './RejectDraft';
 import type { Row } from './rows';
 
 type Person = { id: string; firstName: string; title: string; hasEmail: boolean };
@@ -29,6 +30,7 @@ export default function CompanyWindow({ row, crm, gmail, apollo, signalFor, onCl
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [people, setPeople] = useState<Person[] | null>(null);
 
   // a different step or a changed person starts from that step's saved text or its template
@@ -183,7 +185,9 @@ export default function CompanyWindow({ row, crm, gmail, apollo, signalFor, onCl
             {err && <div className="note bad small" role="alert">{err}</div>}
             {note && <div className="note info small" role="status">{note}</div>}
             {!gmail?.connected && <div className="note warn small">Connect Gmail in Templates and Gmail to send or save drafts.</div>}
+            {rejecting && <RejectDraft key={stepId} leadId={l.id} step={stepId} subject={subject} body={body} onCancel={() => setRejecting(false)} onSaved={async () => { setRejecting(false); setNote('Rejection saved. The draft was not sent.'); await reload(); }} />}
             <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
+              <button className="btn sm ghost" disabled={!!busy || rejecting} onClick={() => setRejecting(true)}>Reject draft</button>
               {changed && <button className="btn sm ghost" onClick={() => { setSubject(template.subject); setBody(template.body); }}>Reset to template</button>}
               <button className="btn sm" disabled={!!busy || !changed} onClick={() => run('save', async () => void (await save()))}>Save edits</button>
               <button className="btn sm" disabled={!!busy || !gmail?.connected} onClick={() => send('test')}>Send me a test</button>

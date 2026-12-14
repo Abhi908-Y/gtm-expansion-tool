@@ -9,6 +9,7 @@ import { apolloOn, askAssistant, findDomain, pickPeople, reveal, searchCompanies
 import { discoverStep, domainFromUrl, knownSet, qualifyAll } from '../vobiz/discover';
 import { geminiConfigured, geminiJson } from '../research/gemini';
 import { draftFor } from './personalise';
+import { REJECT_REASONS } from './model';
 import { APOLLO_SEARCH, COUNTRIES, GROUPS } from '../vobiz/groups';
 import { type Crm, type Found, type Kind, type Lead, type LogEntry, type Settings, type Step, RUNNING, STAGES, DEFAULT_SETTINGS, defaultCrm, emptyLead, leadId, render, scoreDraft, skipReason, unknownTokens } from './model';
 
@@ -213,6 +214,25 @@ export async function crmAct(ws: string, action: string, b: any) {
       else (l.drafts ??= {})[step] = { subject: str(b.subject, 200), body };
       await save(ws, c);
       return { ok: true };
+    }
+
+    case 'reject': {
+      // a rejected draft with the reasons, kept so the drafts can be improved from them; nothing is sent and the person is not changed
+      const l = pick(c, ids([b.id]))[0];
+      if (!l) throw new Bad('Person not found', 404);
+      const step = c.sequences[l.kind].find((s) => s.id === String(b.step ?? ''));
+      if (!step) throw new Bad('No such step');
+      const reasons: string[] = [...new Set<string>((Array.isArray(b.reasons) ? (b.reasons as unknown[]) : []).map((x) => String(x)))].filter((r) => (REJECT_REASONS as readonly string[]).includes(r));
+      const why = str(b.note, 500);
+      if (!reasons.length && !why) throw new Bad('Pick a reason or write one line on what is wrong.');
+      const subject = str(b.subject, 200);
+      const body = String(b.body ?? '').slice(0, 4000);
+      const score = step.channel === 'email' ? scoreDraft({ subject, body }, l, c.settings.approved === true).score : undefined;
+      (c.rejections ??= []).push({ id: randomBytes(4).toString('hex'), leadId: l.id, company: l.company, person: l.name, kind: l.kind, region: l.region, step: step.id, channel: step.channel, subject, body, score, reasons, note: why, at: new Date().toISOString() });
+      if (c.rejections.length > 1000) c.rejections.splice(0, c.rejections.length - 1000);
+      note(l, 'note', `Draft rejected (${step.title}): ${[...reasons, why].filter(Boolean).join('; ')}`.slice(0, 500));
+      await save(ws, c);
+      return { ok: true, count: c.rejections.length };
     }
 
     case 'draftBatch': {
