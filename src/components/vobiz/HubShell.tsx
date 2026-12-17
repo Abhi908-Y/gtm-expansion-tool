@@ -26,12 +26,14 @@ const STEPS: { id: string; n?: number; label: string; sub?: boolean }[] = [
 const EXTRA = [
   { id: 'scorecard', label: 'Brief scorecard' },
 ];
-const WIDE = new Set(['customers', 'scorecard', 'partners']);
+// the events calendar sits in its own group, below the brief pages
+const EVENTS = [{ id: 'events', label: 'Events calendar' }];
+const WIDE = new Set(['customers', 'scorecard', 'partners', 'events']);
 
 export default function HubShell({ nodes, checklist }: { nodes: Record<string, ReactNode>; checklist: Checklist }) {
   const [tab, setTab] = useState('customers');
   const [open, setOpen] = useState(false);
-  const ids = useMemo(() => new Set([...STEPS, ...EXTRA].map((s) => s.id)), []);
+  const ids = useMemo(() => new Set([...STEPS, ...EXTRA, ...EVENTS].map((s) => s.id)), []);
 
   useEffect(() => {
     const read = () => {
@@ -104,6 +106,17 @@ export default function HubShell({ nodes, checklist }: { nodes: Record<string, R
             </li>
           ))}
         </ul>
+        <div className="hbs-grp">Events</div>
+        <ul className="hbs-nav">
+          {EVENTS.map((s) => (
+            <li key={s.id}>
+              <button className="hbs-link" aria-current={tab === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
+                <span className="hbs-dot" />
+                {s.label}
+              </button>
+            </li>
+          ))}
+        </ul>
         <div className="hbs-foot">
           <Link href="/p/vobiz">Open the tool’s full research →</Link>
           <Link href="/">← Plan for another company</Link>
@@ -118,8 +131,8 @@ export default function HubShell({ nodes, checklist }: { nodes: Record<string, R
               <>
                 {id !== 'customers' && (
                   <div className="hb-content" style={{ marginBottom: 6 }}>
-                    <p className="hb-kicker">{(() => { const s = STEPS.find((x) => x.id === id); return s ? (s.sub ? 'Step 3 · Market research' : `Step ${s.n}`) : 'Against the brief'; })()}</p>
-                    <h1>{[...STEPS, ...EXTRA].find((x) => x.id === id)?.label}</h1>
+                    <p className="hb-kicker">{(() => { const s = STEPS.find((x) => x.id === id); return s ? (s.sub ? 'Step 3 · Market research' : `Step ${s.n}`) : id === 'events' ? 'Events' : 'Against the brief'; })()}</p>
+                    <h1>{[...STEPS, ...EXTRA, ...EVENTS].find((x) => x.id === id)?.label}</h1>
                   </div>
                 )}
                 {nodes[id]}

@@ -5,6 +5,7 @@ import { CompetitorPanel, PlaybookPanel, RegionPanel } from '@/components/vobiz/
 import PartnerShortlist from '@/components/vobiz/PartnerShortlist';
 import CompetitorPricing from '@/components/vobiz/CompetitorPricing';
 import Scorecard from '@/components/vobiz/Scorecard';
+import Events from '@/components/vobiz/Events';
 import VobizChat from '@/components/vobiz/VobizChat';
 import VobizCustomers from '@/components/vobiz/VobizCustomers';
 import type { Project } from '@/store';
@@ -60,6 +61,7 @@ export default function VobizHub() {
   nodes['playbook'] = <Page id="playbook"><PlaybookPanel st={st} /></Page>;
   nodes['customers'] = <VobizCustomers />;
   nodes['scorecard'] = <Scorecard />;
+  nodes['events'] = <Events />;
   return (
     <>
       <HubShell nodes={nodes} checklist={checklist as any} />
