@@ -6,7 +6,7 @@ const { crmWorkspace } = await import('../src/web');
 const { crmAct } = await import('../src/crm/actions');
 
 const owner = 'a'.repeat(32), other = 'b'.repeat(32);
-const before = Date.parse('2026-12-14T12:00:00+05:30'), after = Date.parse('2026-12-16T00:00:01+05:30');
+const before = Date.parse('2026-12-14T12:00:00+05:30'), after = Date.parse('2026-12-21T00:00:01+05:30');
 
 describe('shared view-only CRM', () => {
   it('is off until the owner turns it on', async () => {
@@ -26,7 +26,7 @@ describe('shared view-only CRM', () => {
   it('cannot be taken over by another workspace while on', async () => {
     await expect(crmAct(other, 'publicView', {})).rejects.toThrow('already shared');
   });
-  it('ends by itself after Tuesday, and the owner can end it sooner', async () => {
+  it('ends by itself after Sunday, and the owner can end it sooner', async () => {
     cookie = other;
     expect(await crmWorkspace(after)).toEqual({ ws: other, viewOnly: false });
     await crmAct(owner, 'publicView', { op: 'off' });
