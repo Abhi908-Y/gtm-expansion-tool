@@ -21,8 +21,8 @@ export async function workspace() {
   return id;
 }
 
-// shortcut: one CRM shown view-only to every visitor, turned on from its owner's browser (CRM action 'publicView'), and off by itself after Thursday 15 Jan 2027, India time
-export const SHARE_UNTIL = Date.parse('2027-01-16T00:00:00+05:30');
+// shortcut: one CRM shown view-only to every visitor, turned on from its owner's browser (CRM action 'publicView'), and stays on, with no end date, until its owner turns it off
+export const SHARE_UNTIL = Infinity;
 export const VIEW_ONLY_OK = ['load', 'sync']; // viewers may read the CRM and pick up new replies, nothing else
 export const publicCrm = async () => valid((await getDoc<{ ws?: string }>('_public', 'crm'))?.ws);
 
